@@ -506,3 +506,39 @@ class RetentionEventOut(BaseModel):
 
 class RetentionEventList(BaseModel):
     events: list[RetentionEventOut]
+
+
+# --- Invitations and password reset (docs/43) ------------------------------
+
+
+class InvitationCreate(BaseModel):
+    username: str = Field(min_length=2, max_length=64)
+    display_name: str = Field(min_length=1, max_length=200)
+    role: TenantRole = "lawyer"
+    email: str = Field(default="", max_length=320)
+
+
+class OneTimeLinkOut(BaseModel):
+    """The token appears in this response and nowhere else; hand the link over yourself."""
+
+    username: str
+    purpose: Literal["invite", "reset"]
+    token: str
+    link_path: str
+    expires_at: str
+
+
+class OneTimeLinkCheck(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+
+
+class OneTimeLinkInfo(BaseModel):
+    username: str
+    display_name: str
+    purpose: Literal["invite", "reset"]
+    expires_at: str
+
+
+class OneTimeLinkComplete(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+    password: str = Field(min_length=1, max_length=1024)

@@ -8,6 +8,7 @@ The hashes are plain bcrypt, so accounts created by the prototype's UI keep
 working after the import."""
 
 from dataclasses import dataclass
+from datetime import datetime
 
 import bcrypt
 
@@ -30,6 +31,9 @@ class UserRecord:
     # record straight from the credentials table.
     tenant_id: str | None = None
     role: Role | None = None
+    # Set when a one-time link set the password (docs/43); sessions signed
+    # before it are refused.
+    password_changed_at: datetime | None = None
 
 
 def hash_password(password: str, rounds: int = 12) -> str:
@@ -77,7 +81,8 @@ def list_usernames() -> list[str]:
 def _row(username: str) -> dict | None:
     with connect() as conn:
         row = conn.execute(
-            "SELECT username, display_name, password_hash FROM users WHERE username = %s",
+            "SELECT username, display_name, password_hash, password_changed_at FROM users "
+            "WHERE username = %s",
             (username,),
         ).fetchone()
     return dict(row) if row else None
@@ -87,7 +92,11 @@ def get_user(username: str) -> UserRecord | None:
     row = _row(username)
     if row is None:
         return None
-    return UserRecord(username=username, display_name=row["display_name"] or username)
+    return UserRecord(
+        username=username,
+        display_name=row["display_name"] or username,
+        password_changed_at=row.get("password_changed_at"),
+    )
 
 
 def verify_credentials(username: str, password: str) -> UserRecord | None:

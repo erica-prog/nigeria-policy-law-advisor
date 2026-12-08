@@ -1,7 +1,10 @@
-"""Signed session cookie. The cookie carries only the username, signed with
-AUTH_COOKIE_KEY and time-limited to
-seven days like the prototype. HttpOnly + SameSite=Lax: JavaScript cannot read
+"""Signed session cookie. The cookie carries the username, the tenant claim
+and when it was issued, signed with AUTH_COOKIE_KEY and time-limited to
+seven days like the prototype. A password change ends older sessions (docs/43). HttpOnly + SameSite=Lax: JavaScript cannot read
 it and cross-site POSTs do not carry it."""
+
+import time
+from datetime import UTC, datetime
 
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from starlette.responses import Response
@@ -18,7 +21,9 @@ def _serializer() -> URLSafeTimedSerializer:
 
 
 def create_session_token(username: str, tenant_id: str | None = None) -> str:
-    payload: dict[str, str] = {"u": username}
+    # "i": when the session was issued, in milliseconds, so a password change
+    # in the same second still ends it (docs/43).
+    payload: dict[str, str | int] = {"u": username, "i": int(time.time() * 1000)}
     if tenant_id:
         payload["t"] = tenant_id
     return _serializer().dumps(payload)
@@ -39,6 +44,29 @@ def read_session(token: str) -> tuple[str, str | None] | None:
         return None
     tenant = payload.get("t")
     return username, (tenant if isinstance(tenant, str) and tenant else None)
+
+
+def session_issued_at(token: str) -> datetime | None:
+    """When a valid cookie was issued (UTC), else None. Cookies from before
+    the "i" claim fall back to the signature's own time, in whole seconds."""
+    try:
+        payload, signed = _serializer().loads(
+            token, max_age=SESSION_MAX_AGE_SECONDS, return_timestamp=True
+        )
+    except (BadSignature, SignatureExpired):
+        return None
+    issued = payload.get("i") if isinstance(payload, dict) else None
+    if isinstance(issued, int):
+        return datetime.fromtimestamp(issued / 1000, UTC)
+    return signed
+
+
+def outlived_password(token: str, password_changed_at: datetime | None) -> bool:
+    """True when the password changed after this session was issued (docs/43)."""
+    if password_changed_at is None:
+        return False
+    issued = session_issued_at(token)
+    return issued is None or issued < password_changed_at
 
 
 def read_session_token(token: str) -> str | None:

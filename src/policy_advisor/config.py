@@ -116,6 +116,8 @@ class Settings(BaseSettings):
     auth_cookie_key: SecretStr = SecretStr("dev-only-insecure-key-set-AUTH_COOKIE_KEY-in-.env")
     # Web API (docs/architecture/web-mvp.md)
     session_cookie_secure: bool = False
+    # Hours an invitation or password-reset link stays valid (docs/43).
+    one_time_link_hours: int = 24
     max_upload_mb: int = 25
     # Per-chunk Claude translation at ingestion; off allows fully offline uploads.
     translate_on_ingest: bool = True

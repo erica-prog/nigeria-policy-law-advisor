@@ -86,7 +86,9 @@ value outside the taxonomy is rejected with `422` (`unknown_jurisdiction` on upl
   `200 User` and sets the cookie. Wrong or unknown
   credentials -> `401 invalid_credentials` (same response for both).
 - `POST /api/auth/logout` -> `204`, clears the cookie.
-- Sign-up and password reset are not exposed in v1. Use `scripts/add_user.py`.
+- There is no public sign-up. An admin invites colleagues and issues password-reset links
+  (see "Invitations and password reset" below); `scripts/add_user.py` still creates the first
+  admin of a firm.
 
 ### Claude key (revision 3, bring your own key)
 
@@ -466,3 +468,28 @@ code for a failed model call.
   and `hold_reason`; owner or admin (`403 not_owner`); the shared libraries refuse.
 - `GET /api/tenant/retention-events` (admin or lawyer) -> `{ "events": [{ "id", "matter_id",
   "action": "deleted" | "would_delete" | "skipped_hold", "reason", "counts", "actor", "created_at" }] }`.
+
+
+## Invitations and password reset (docs/43)
+
+Revision 4, additive. One **behaviour** change is flagged: a session issued before its
+user's password changed through a link answers `401 unauthenticated` on every route, and
+`GET /api/session` returns `{ "user": null }` for it.
+
+- `POST /api/tenant/invitations` (admin) `{ "username": "carol", "display_name": "Carol
+  Counsel", "role": "lawyer" | "reviewer" | "admin", "email"? }` -> `201 OneTimeLink`. The
+  account joins the admin's firm with no password. `409 user_exists`; `400
+  invalid_invitation` for a username outside 2 to 64 lowercase letters, digits, `.`, `-`, `_`.
+- `POST /api/tenant/users/{username}/reset-link` (admin) -> `201 OneTimeLink`; voids the
+  user's earlier open links. A user outside the admin's firm, or none, is `404
+  user_not_found`.
+- `OneTimeLink` = `{ "username", "purpose": "invite" | "reset", "token", "link_path":
+  "/#/set-password/<token>", "expires_at" }`. The token appears in this response only; the
+  admin hands the link over. The client keeps it in the URL fragment and sends it only in
+  request bodies.
+- `POST /api/auth/one-time-link` `{ "token" }` -> `200 { "username", "display_name",
+  "purpose", "expires_at" }`; consumes nothing. Unknown, used or expired: `410 link_invalid`.
+- `POST /api/auth/one-time-link/complete` `{ "token", "password" }` -> `204`; sets the
+  password, spends the link and the user's other open links. `410 link_invalid`; `400
+  weak_password` (fewer than 12 characters, more than 72 bytes, or the username) leaves the
+  link usable. The user then logs in with `POST /api/auth/login`.
