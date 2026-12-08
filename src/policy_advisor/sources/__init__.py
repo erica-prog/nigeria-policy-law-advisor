@@ -29,6 +29,7 @@ from psycopg.types.json import Jsonb
 from policy_advisor.db import DictConnection, connect
 from policy_advisor.ingestion.matter_store import TIERS
 from policy_advisor.jurisdictions import load_taxonomy
+from policy_advisor.signoff import read_signoff
 
 TRUST_KINDS = ("evidence", "firm", "authority", "web")
 # The connector every web row uses; its `config.domains` feed web search.
@@ -153,6 +154,9 @@ def load_seed(path: str | None = None) -> list[Source]:
         with open(path, encoding="utf-8") as f:
             text = f.read()
     raw = json.loads(text)
+    read_signoff({k: v for k, v in raw.items() if k == "reviewed_by_lawyer"}, "seed file")
+    for item in raw["sources"]:
+        read_signoff(item, f"source {item.get('source_id')}")
     sources = [_from_json(item) for item in raw["sources"]]
     ids = [s.source_id for s in sources]
     if len(set(ids)) != len(ids):

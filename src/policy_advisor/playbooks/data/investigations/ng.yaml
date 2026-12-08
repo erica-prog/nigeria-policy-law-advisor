@@ -2,6 +2,8 @@ id: investigations-ng
 name: Investigations (Nigeria)
 practice_area: investigations
 country: NG
+reviewed_by: null      # the reviewing lawyer's name (docs/42)
+reviewed_on: null      # the date of the review, e.g. 2026-12-08
 jurisdictions: [ng-federal, ng-lagos]
 description: >-
   An internal, regulatory, workplace or fraud investigation under Nigerian law: build the

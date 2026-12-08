@@ -3,6 +3,10 @@
 # playbook sections the rubric expects and the minimum score it should reach
 # once a threshold is set.
 version: 1
+# A lawyer's sign-off on the cases, the rubric criteria in rubric.py and the
+# expected sections (docs/42).
+reviewed_by: null
+reviewed_on: null
 cases:
   - id: ng-late-defence-memo
     instruction: >-

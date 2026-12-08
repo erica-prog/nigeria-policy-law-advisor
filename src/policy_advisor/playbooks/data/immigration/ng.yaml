@@ -2,6 +2,8 @@ id: immigration-ng
 name: Immigration (Nigeria)
 practice_area: immigration
 country: NG
+reviewed_by: null      # the reviewing lawyer's name (docs/42)
+reviewed_on: null      # the date of the review, e.g. 2026-12-08
 jurisdictions: [ng-federal]
 description: >-
   Entry, residence, work and status questions under the Immigration Act 2015 and the Nigeria
