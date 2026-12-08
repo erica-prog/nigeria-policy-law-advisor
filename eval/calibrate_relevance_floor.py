@@ -117,7 +117,9 @@ def _main() -> None:
             "irrelevant, and spend one Claude call adjudicating the middle."
         )
     else:
-        print("\nWide enough to split on distance alone, but the two-band values below still apply.")
+        print(
+            "\nWide enough to split on distance alone, but the two-band values below still apply."
+        )
 
     # The two thresholds are not calibrated the same way, because being wrong
     # about them costs different things.
@@ -163,7 +165,6 @@ def _main() -> None:
     )
 
 
-
 def main() -> None:
     """Run as the default tenant, so the ledger can charge this run's model
     and tool calls (docs/32); without a tenant every ledger row is refused."""
@@ -171,6 +172,7 @@ def main() -> None:
 
     with tenant_context(DEFAULT_TENANT):
         _main()
+
 
 if __name__ == "__main__":
     main()

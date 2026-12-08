@@ -59,7 +59,9 @@ def main() -> None:
         if not expected_keys:
             continue
         query_vector = np.asarray(embedding_fn.embed_query(question["question"]), dtype=np.float32)
-        results = index.search(query_vector, k=args.top_k, jurisdiction=question.get("jurisdiction"))
+        results = index.search(
+            query_vector, k=args.top_k, jurisdiction=question.get("jurisdiction")
+        )
         retrieved_keys = [f"{meta['source_document']}::{meta['locator']}" for meta, _, _ in results]
         hits = [k for k in retrieved_keys if k in expected_keys]
         recall = len(set(hits)) / len(expected_keys)
@@ -69,7 +71,9 @@ def main() -> None:
     mean_recall = sum(recalls) / len(recalls) if recalls else None
     print(f"\nCandidate: {args.model_name}")
     print(f"Vector-only recall@{args.top_k} on golden set: {mean_recall}")
-    print("Compare against Phase 1's English-only baseline (BAAI/bge-small-en-v1.5) before adopting.")
+    print(
+        "Compare against Phase 1's English-only baseline (BAAI/bge-small-en-v1.5) before adopting."
+    )
 
 
 if __name__ == "__main__":

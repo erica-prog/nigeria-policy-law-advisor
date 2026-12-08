@@ -3,7 +3,7 @@ shapes are the contract; change the document first."""
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, BeforeValidator, Field
+from pydantic import AfterValidator, BaseModel, BeforeValidator, Field
 
 from policy_advisor.jurisdictions import UnknownJurisdiction, load_taxonomy, normalize_jurisdiction
 
@@ -35,8 +35,18 @@ AnswerSource = Literal["corpus", "library", "web", "research", "none"]
 DocumentStatus = Literal["queued", "processing", "ready", "failed"]
 
 
+def _no_nul(value: str) -> str:
+    """Postgres text cannot hold NUL; refuse it here as a 422, not a 500."""
+    if "\x00" in value:
+        raise ValueError("must not contain a NUL character")
+    return value
+
+
+Text = Annotated[str, AfterValidator(_no_nul)]
+
+
 class LoginRequest(BaseModel):
-    username: str = Field(min_length=1, max_length=128)
+    username: Text = Field(min_length=1, max_length=128)
     password: str = Field(min_length=1, max_length=1024)
 
 
@@ -512,10 +522,10 @@ class RetentionEventList(BaseModel):
 
 
 class InvitationCreate(BaseModel):
-    username: str = Field(min_length=2, max_length=64)
-    display_name: str = Field(min_length=1, max_length=200)
+    username: Text = Field(min_length=2, max_length=64)
+    display_name: Text = Field(min_length=1, max_length=200)
     role: TenantRole = "lawyer"
-    email: str = Field(default="", max_length=320)
+    email: Text = Field(default="", max_length=320)
 
 
 class OneTimeLinkOut(BaseModel):
@@ -529,7 +539,7 @@ class OneTimeLinkOut(BaseModel):
 
 
 class OneTimeLinkCheck(BaseModel):
-    token: str = Field(min_length=20, max_length=200)
+    token: Text = Field(min_length=20, max_length=200)
 
 
 class OneTimeLinkInfo(BaseModel):
@@ -540,5 +550,5 @@ class OneTimeLinkInfo(BaseModel):
 
 
 class OneTimeLinkComplete(BaseModel):
-    token: str = Field(min_length=20, max_length=200)
+    token: Text = Field(min_length=20, max_length=200)
     password: str = Field(min_length=1, max_length=1024)

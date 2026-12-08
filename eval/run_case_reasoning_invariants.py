@@ -47,13 +47,17 @@ def _check_case(result) -> list[str]:
         label = issue.issue[:60]
 
         if issue.unverified and issue.confidence == CONFIDENCE_STRONG:
-            violations.append(f"[{label}] marked unverified but still labelled '{CONFIDENCE_STRONG}'")
+            violations.append(
+                f"[{label}] marked unverified but still labelled '{CONFIDENCE_STRONG}'"
+            )
 
         if issue.from_web:
             # The separation the whole web-fallback design rests on: web
             # material never arrives as a checked authority.
             if issue.arguments:
-                violations.append(f"[{label}] web-backed issue carries arguments, which are never web-derived")
+                violations.append(
+                    f"[{label}] web-backed issue carries arguments, which are never web-derived"
+                )
             if not issue.web_summary:
                 violations.append(f"[{label}] has web sources but no summary")
             if issue.retrieved_locators:
@@ -106,11 +110,20 @@ def _check_advisory(advisory) -> list[str]:
 
     # The prompt forbids these outright: the corpus contains no decided
     # outcomes, so any frequency claim is invented rather than derived.
-    forecast_language = ("usually", "typically", "tend to", "% chance", "percent chance", "probability of")
+    forecast_language = (
+        "usually",
+        "typically",
+        "tend to",
+        "% chance",
+        "percent chance",
+        "probability of",
+    )
     prose = f"{advisory.likely_outcome} {advisory.recommended_position}".lower()
     found = [phrase for phrase in forecast_language if phrase in prose]
     if found:
-        violations.append(f"advisory uses forecast language {found} with no decided cases behind it")
+        violations.append(
+            f"advisory uses forecast language {found} with no decided cases behind it"
+        )
 
     return violations
 
@@ -156,7 +169,6 @@ def _main() -> None:
         raise SystemExit(f"Structural invariants violated in: {', '.join(sorted(all_violations))}")
 
 
-
 def main() -> None:
     """Run as the default tenant, so the ledger can charge this run's model
     and tool calls (docs/32); without a tenant every ledger row is refused."""
@@ -164,6 +176,7 @@ def main() -> None:
 
     with tenant_context(DEFAULT_TENANT):
         _main()
+
 
 if __name__ == "__main__":
     main()

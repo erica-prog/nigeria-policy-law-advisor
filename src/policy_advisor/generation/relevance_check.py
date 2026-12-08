@@ -65,10 +65,14 @@ def _format_passages(chunks: list[RetrievedChunk]) -> str:
     )
 
 
-def judge_relevance(llm: ChatAnthropic, question: str, chunks: list[RetrievedChunk]) -> RelevanceVerdict:
+def judge_relevance(
+    llm: ChatAnthropic, question: str, chunks: list[RetrievedChunk]
+) -> RelevanceVerdict:
     if not chunks:
         return RelevanceVerdict(relevant=False, reason="Nothing was retrieved.")
 
     structured = llm.with_structured_output(RelevanceVerdict)
-    messages = RELEVANCE_PROMPT.format_messages(question=question, passages=_format_passages(chunks))
+    messages = RELEVANCE_PROMPT.format_messages(
+        question=question, passages=_format_passages(chunks)
+    )
     return as_model(call_with_retry(lambda: structured.invoke(messages)), RelevanceVerdict)

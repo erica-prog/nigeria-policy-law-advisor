@@ -31,7 +31,9 @@ def _main() -> None:
         print(f"\n{'=' * 80}\nCASE {case['id']}\n{'=' * 80}")
         print(f"Facts: {case['case_facts']}\n")
 
-        result = chain.analyze(case["case_facts"], matter_id=case["matter_id"], jurisdiction=case["jurisdiction"])
+        result = chain.analyze(
+            case["case_facts"], matter_id=case["matter_id"], jurisdiction=case["jurisdiction"]
+        )
 
         for issue in result.issues:
             print(f"\n--- Issue: {issue.issue} ---")
@@ -47,7 +49,6 @@ def _main() -> None:
         print(f"\nReviewer notes for this seed case: {case.get('notes', '')}")
 
 
-
 def main() -> None:
     """Run as the default tenant, so the ledger can charge this run's model
     and tool calls (docs/32); without a tenant every ledger row is refused."""
@@ -55,6 +56,7 @@ def main() -> None:
 
     with tenant_context(DEFAULT_TENANT):
         _main()
+
 
 if __name__ == "__main__":
     main()

@@ -3,7 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -117,7 +117,7 @@ class Settings(BaseSettings):
     # Web API (docs/architecture/web-mvp.md)
     session_cookie_secure: bool = False
     # Hours an invitation or password-reset link stays valid (docs/43).
-    one_time_link_hours: int = 24
+    one_time_link_hours: int = Field(default=24, ge=1, le=168)
     max_upload_mb: int = 25
     # Per-chunk Claude translation at ingestion; off allows fully offline uploads.
     translate_on_ingest: bool = True

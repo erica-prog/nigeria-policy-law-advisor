@@ -6,8 +6,10 @@ Usage:
   uv run python -m scripts.manage_tenants add-user <tenant_id> <username> [--role admin|lawyer|reviewer]
 
 Accounts are created with `scripts.add_user`, which also places the account
-in a tenant; this command moves or re-roles existing accounts and creates
-tenants. A user is in one tenant today.
+in a tenant; this command creates tenants and adds a membership or changes its
+role. It does not move an account: a second membership leaves the first in
+place, and login (and every admin action, docs/43) uses the first. A user is
+in one tenant today.
 """
 
 import argparse

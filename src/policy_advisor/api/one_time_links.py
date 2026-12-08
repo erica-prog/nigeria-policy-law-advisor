@@ -4,6 +4,11 @@ An admin creates a link; its token is returned once and only its SHA-256 is
 stored. Opening the link shows whose it is; completing it sets the password,
 marks the link used and voids the user's other open links, all in one
 transaction, and stamps `password_changed_at` so older sessions end.
+
+A link is bound to the firm whose admin issued it, and that firm must be the
+user's own firm (their first membership, the one login uses) both when the
+link is issued and when it is used. Every write that touches a user's links
+first locks the user's row, so issuing and completing never interleave.
 """
 
 from __future__ import annotations
@@ -23,7 +28,15 @@ from policy_advisor.tenancy import ROLES, Role
 Purpose = Literal["invite", "reset"]
 USERNAME = re.compile(r"^[a-z0-9][a-z0-9._-]{1,63}$")
 MIN_PASSWORD_CHARS = 12
+MIN_DISTINCT_CHARS = 5
 MAX_PASSWORD_BYTES = 72  # bcrypt reads no further; longer is refused, not truncated
+
+# The firm a user logs in to: their first membership (tenancy.membership).
+# A link counts only while its firm is that firm.
+_LINK_FIRM_IS_HOME = (
+    "one_time_links.tenant_id = (SELECT tu.tenant_id FROM tenant_users tu "
+    "WHERE tu.username = one_time_links.username ORDER BY tu.created_at LIMIT 1)"
+)
 
 
 class LinkInvalid(ValueError):
@@ -63,16 +76,30 @@ def check_password(username: str, password: str) -> None:
         raise WeakPassword(f"Use at least {MIN_PASSWORD_CHARS} characters.")
     if len(password.encode()) > MAX_PASSWORD_BYTES:
         raise WeakPassword(f"Use at most {MAX_PASSWORD_BYTES} bytes (about 72 plain letters).")
+    if len(set(password.strip())) < MIN_DISTINCT_CHARS:
+        raise WeakPassword(f"Use at least {MIN_DISTINCT_CHARS} different characters.")
     if password.strip().lower() == username.lower():
         raise WeakPassword("The password cannot be the username.")
 
 
-def _issue(conn, username: str, tenant_id: str, purpose: Purpose, created_by: str) -> IssuedLink:  # type: ignore[no-untyped-def]
-    """Void the user's open links and create a new one, in the caller's transaction."""
+def _lock_user(conn, username: str) -> bool:  # type: ignore[no-untyped-def]
+    """Hold the user's row until the transaction ends; False if there is none."""
+    row = conn.execute("SELECT 1 FROM users WHERE username = %s FOR UPDATE", (username,)).fetchone()
+    return row is not None
+
+
+def _void_open(conn, username: str) -> None:  # type: ignore[no-untyped-def]
     conn.execute(
-        "UPDATE one_time_links SET used_at = now() WHERE username = %s AND used_at IS NULL",
+        "UPDATE one_time_links SET used_at = now(), outcome = 'voided' "
+        "WHERE username = %s AND used_at IS NULL",
         (username,),
     )
+
+
+def _issue(conn, username: str, tenant_id: str, purpose: Purpose, created_by: str) -> IssuedLink:  # type: ignore[no-untyped-def]
+    """Void the user's open links and create a new one, in the caller's
+    transaction, which must already hold the user's row (`_lock_user`)."""
+    _void_open(conn, username)
     token = secrets.token_urlsafe(32)
     expires_at = datetime.now(UTC) + timedelta(hours=get_settings().one_time_link_hours)
     conn.execute(
@@ -114,13 +141,23 @@ def invite(
 
 
 def reset_link(username: str, tenant_id: str, created_by: str) -> IssuedLink:
-    """A reset link for a member of `tenant_id`; anyone else is `UserNotInTenant`."""
+    """A reset link for a user whose own firm is `tenant_id`.
+
+    A second membership elsewhere does not count: login uses the first, so a
+    link issued on the strength of a later one would hand another firm's
+    admin an account that logs in to a different firm (docs/43). Anyone else
+    is `UserNotInTenant`, the same answer as for a name that does not exist.
+    """
+    if not USERNAME.match(username):
+        raise UserNotInTenant(username)
     with connect() as conn, conn.transaction():
-        member = conn.execute(
-            "SELECT 1 FROM tenant_users WHERE username = %s AND tenant_id = %s",
-            (username, tenant_id),
+        if not _lock_user(conn, username):
+            raise UserNotInTenant(username)
+        home = conn.execute(
+            "SELECT tenant_id FROM tenant_users WHERE username = %s ORDER BY created_at LIMIT 1",
+            (username,),
         ).fetchone()
-        if member is None:
+        if home is None or home["tenant_id"] != tenant_id:
             raise UserNotInTenant(username)
         return _issue(conn, username, tenant_id, "reset", created_by)
 
@@ -128,9 +165,11 @@ def reset_link(username: str, tenant_id: str, created_by: str) -> IssuedLink:
 def describe(token: str) -> LinkInfo:
     with connect() as conn:
         row = conn.execute(
-            "SELECT l.username, u.display_name, l.purpose, l.expires_at FROM one_time_links l "
-            "JOIN users u ON u.username = l.username "
-            "WHERE l.token_hash = %s AND l.used_at IS NULL AND l.expires_at > now()",
+            "SELECT one_time_links.username, u.display_name, one_time_links.purpose, "
+            "one_time_links.expires_at FROM one_time_links "
+            "JOIN users u ON u.username = one_time_links.username "
+            "WHERE one_time_links.token_hash = %s AND one_time_links.used_at IS NULL "
+            f"AND one_time_links.expires_at > now() AND {_LINK_FIRM_IS_HOME}",
             (token_hash(token),),
         ).fetchone()
     if row is None:
@@ -144,25 +183,31 @@ def describe(token: str) -> LinkInfo:
 
 
 def complete(token: str, password: str) -> LinkInfo:
-    """Set the password through a valid link. Exactly one caller wins a race."""
+    """Set the password through a valid link. Exactly one caller wins a race.
+
+    The claim re-checks, inside the transaction, everything `describe` saw:
+    unused, unexpired, and still issued by the user's own firm, so a user
+    moved to another firm after the link was issued is out of its reach.
+    """
     info = describe(token)
     check_password(info.username, password)
     new_hash = hash_password(password)
+    # The session cookie's issue time comes from this process's clock
+    # (sessions.py), so the cut-off must too, not the database's.
+    changed_at = datetime.now(UTC)
     with connect() as conn, conn.transaction():
+        _lock_user(conn, info.username)
         claimed = conn.execute(
-            "UPDATE one_time_links SET used_at = now() "
-            "WHERE token_hash = %s AND used_at IS NULL AND expires_at > now() "
-            "RETURNING username",
-            (token_hash(token),),
+            "UPDATE one_time_links SET used_at = now(), outcome = 'completed' "
+            "WHERE token_hash = %s AND username = %s AND used_at IS NULL "
+            f"AND expires_at > now() AND {_LINK_FIRM_IS_HOME} RETURNING username",
+            (token_hash(token), info.username),
         ).fetchone()
         if claimed is None:
             raise LinkInvalid()
+        _void_open(conn, info.username)
         conn.execute(
-            "UPDATE one_time_links SET used_at = now() WHERE username = %s AND used_at IS NULL",
-            (claimed["username"],),
-        )
-        conn.execute(
-            "UPDATE users SET password_hash = %s, password_changed_at = now() WHERE username = %s",
-            (new_hash, claimed["username"]),
+            "UPDATE users SET password_hash = %s, password_changed_at = %s WHERE username = %s",
+            (new_hash, changed_at, info.username),
         )
     return info

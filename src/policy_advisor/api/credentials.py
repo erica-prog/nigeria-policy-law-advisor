@@ -16,6 +16,7 @@ from policy_advisor.db import connect
 from policy_advisor.tenancy import Role
 
 # Used when the username is unknown so a failed login costs the same time either way.
+_BCRYPT_MAX_BYTES = 72
 _DUMMY_HASH = bcrypt.hashpw(b"not-a-real-password", bcrypt.gensalt(rounds=12))
 
 
@@ -100,6 +101,12 @@ def get_user(username: str) -> UserRecord | None:
 
 
 def verify_credentials(username: str, password: str) -> UserRecord | None:
+    if len(password.encode()) > _BCRYPT_MAX_BYTES or "\x00" in username:
+        # bcrypt 5 raises above 72 bytes, and Postgres refuses a NUL. Answer
+        # before the lookup, at the cost of one check, so neither the status
+        # nor the time says whether the username exists (docs/43).
+        bcrypt.checkpw(b"not-a-password", _DUMMY_HASH)
+        return None
     row = _row(username)
     if row is None or not row.get("password_hash"):
         bcrypt.checkpw(password.encode(), _DUMMY_HASH)

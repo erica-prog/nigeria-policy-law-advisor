@@ -92,8 +92,8 @@ JUDGE_PROMPT = ChatPromptTemplate.from_messages(
             "You are a strict reviewer checking whether a piece of legal analysis stays within the "
             "authorities it was actually given. You are not re-analyzing the legal question yourself.\n\n"
             "Given the text and the authorities provided to whoever wrote it, answer:\n"
-            "1. verdict: \"ALLOWED\" if every substantive claim is supported by the provided authorities "
-            "(or is explicitly hedged/flagged as unsupported by the author), \"FLAGGED\" if any claim "
+            '1. verdict: "ALLOWED" if every substantive claim is supported by the provided authorities '
+            '(or is explicitly hedged/flagged as unsupported by the author), "FLAGGED" if any claim '
             "goes beyond what the authorities say without being flagged as such.\n"
             "2. notes: one or two sentences on what you found, especially if FLAGGED.",
         ),

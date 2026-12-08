@@ -21,12 +21,16 @@ CONFIDENCE_FROM_WEB = "from official web sources - not verified against this mat
 
 
 class Authority(BaseModel):
-    locator: str = Field(description="The exact locator of the cited passage, e.g. 'Order 5 Rule 3' or 'Paragraph 11'")
+    locator: str = Field(
+        description="The exact locator of the cited passage, e.g. 'Order 5 Rule 3' or 'Paragraph 11'"
+    )
     relevance: str = Field(description="One sentence on why this authority supports the argument")
 
 
 class Argument(BaseModel):
-    side: str = Field(description="Which side this argument supports, e.g. 'claimant' or 'respondent'")
+    side: str = Field(
+        description="Which side this argument supports, e.g. 'claimant' or 'respondent'"
+    )
     summary: str = Field(description="The argument itself, in one sentence")
     supporting_authorities: list[Authority] = Field(
         default_factory=list,
@@ -59,7 +63,9 @@ class IssueAnalysis(BaseModel):
     arguments: list[Argument]
     assessment: str
     confidence: str  # one of the CONFIDENCE_* constants below
-    unverified: bool = False  # set True if a citation failed both the check and one corrective retry
+    unverified: bool = (
+        False  # set True if a citation failed both the check and one corrective retry
+    )
 
     # The locators available when this issue was analysed, recorded because
     # they cannot be recovered afterwards. Re-running retrieval later gives a

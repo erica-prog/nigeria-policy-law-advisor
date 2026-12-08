@@ -92,7 +92,5 @@ def invoke_structured(structured, messages):
     raw = result.get("raw")
     metadata = getattr(raw, "response_metadata", None) or {}
     if metadata.get("stop_reason") == "max_tokens":
-        raise OutputTruncated(
-            "structured output hit max_tokens before it was complete"
-        ) from error
+        raise OutputTruncated("structured output hit max_tokens before it was complete") from error
     raise error

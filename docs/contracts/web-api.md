@@ -481,15 +481,20 @@ user's password changed through a link answers `401 unauthenticated` on every ro
   account joins the admin's firm with no password. `409 user_exists`; `400
   invalid_invitation` for a username outside 2 to 64 lowercase letters, digits, `.`, `-`, `_`.
 - `POST /api/tenant/users/{username}/reset-link` (admin) -> `201 OneTimeLink`; voids the
-  user's earlier open links. A user outside the admin's firm, or none, is `404
-  user_not_found`.
+  user's earlier open links. A user whose own firm (first membership, the one login uses)
+  is not the admin's, or none, is `404 user_not_found`; a second membership in the
+  admin's firm does not count.
 - `OneTimeLink` = `{ "username", "purpose": "invite" | "reset", "token", "link_path":
   "/#/set-password/<token>", "expires_at" }`. The token appears in this response only; the
   admin hands the link over. The client keeps it in the URL fragment and sends it only in
   request bodies.
 - `POST /api/auth/one-time-link` `{ "token" }` -> `200 { "username", "display_name",
-  "purpose", "expires_at" }`; consumes nothing. Unknown, used or expired: `410 link_invalid`.
+  "purpose", "expires_at" }`; consumes nothing. Unknown, used, expired, or issued by a firm
+  that is no longer the user's own: `410 link_invalid`.
 - `POST /api/auth/one-time-link/complete` `{ "token", "password" }` -> `204`; sets the
   password, spends the link and the user's other open links. `410 link_invalid`; `400
-  weak_password` (fewer than 12 characters, more than 72 bytes, or the username) leaves the
-  link usable. The user then logs in with `POST /api/auth/login`.
+  weak_password` (fewer than 12 characters, more than 72 bytes, fewer than 5 different
+  characters, or the username) leaves the link usable. The user then logs in with
+  `POST /api/auth/login`.
+- A NUL character in a username, display name, email or token is `422
+  validation_error`, as for any other malformed body.

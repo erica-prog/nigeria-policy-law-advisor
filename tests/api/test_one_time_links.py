@@ -179,3 +179,127 @@ def test_the_password_cannot_be_the_username():
     with pytest.raises(links.WeakPassword, match="username"):
         links.check_password("carolcarolcarol", "CarolCarolCarol")
     links.check_password("carolcarolcarol", NEW_PASSWORD)
+
+
+# Guards added after the F4 security review (docs/43, "Found in review").
+
+
+def test_a_second_membership_does_not_open_another_firms_account(api):
+    """bob's own firm is default. A later row placing him in firm-a too (what
+    `manage_tenants add-user` does) must not let firm-a's admin reset him."""
+    tenancy.create_tenant("firm-a", "Firm A")
+    tenancy.add_user_to_tenant("bob", "firm-a", "lawyer")
+    ada = _admin(api, "ada", "firm-a")
+    response = ada.post("/api/tenant/users/bob/reset-link")
+    assert response.status_code == 404 and response.json()["error"]["code"] == "user_not_found"
+    api.login("bob")  # untouched
+
+
+def test_a_link_dies_when_the_user_leaves_the_firm(api):
+    tenancy.create_tenant("firm-b", "Firm B")
+    token = _admin(api).post("/api/tenant/users/bob/reset-link").json()["token"]
+    with connect() as conn:  # an operator moves bob to firm-b
+        conn.execute("DELETE FROM tenant_users WHERE username = 'bob'")
+    tenancy.add_user_to_tenant("bob", "firm-b", "lawyer")
+    anonymous = _anonymous(api)
+    assert anonymous.post("/api/auth/one-time-link", json={"token": token}).status_code == 410
+    assert _complete(anonymous, token).status_code == 410
+    api.login("bob")
+
+
+def test_an_overlong_password_at_login_says_nothing_about_the_account(api):
+    _invite(_admin(api))  # carol exists with no password yet
+    anonymous = _anonymous(api)
+    answers = [
+        anonymous.post("/api/auth/login", json={"username": name, "password": "x" * 80})
+        for name in ("alice", "nobody", "carol")
+    ]
+    assert [a.status_code for a in answers] == [401, 401, 401]
+    assert len({a.text for a in answers}) == 1
+
+
+def test_two_links_issued_at_once_leave_one_open(api):
+    ada = _admin(api)
+    statuses: list[int] = []
+
+    def issue():
+        statuses.append(ada.post("/api/tenant/users/alice/reset-link").status_code)
+
+    threads = [threading.Thread(target=issue) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert statuses == [201] * 4
+    with connect() as conn:
+        open_links = conn.execute(
+            "SELECT count(*) AS n FROM one_time_links WHERE username = 'alice' AND used_at IS NULL"
+        ).fetchone()["n"]
+    assert open_links == 1
+
+
+def test_the_record_says_which_link_set_the_password(api):
+    ada = _admin(api)
+    first = ada.post("/api/tenant/users/alice/reset-link").json()["token"]
+    second = ada.post("/api/tenant/users/alice/reset-link").json()["token"]
+    third = ada.post("/api/tenant/users/alice/reset-link").json()["token"]
+    assert _complete(_anonymous(api), second).status_code == 410  # voided by the third
+    assert _complete(_anonymous(api), third).status_code == 204
+    with connect() as conn:
+        rows = conn.execute("SELECT token_hash, outcome FROM one_time_links").fetchall()
+    outcome = {r["token_hash"]: r["outcome"] for r in rows}
+    assert outcome == {
+        links.token_hash(first): "voided",
+        links.token_hash(second): "voided",
+        links.token_hash(third): "completed",
+    }
+
+
+@pytest.mark.parametrize("password", [" " * 12, "aaaaaaaaaaaa", "abababababab"])
+def test_a_password_needs_some_variety(password):
+    with pytest.raises(links.WeakPassword, match="different characters"):
+        links.check_password("carol", password)
+
+
+def test_nul_bytes_are_refused_not_crashed(api):
+    ada = _admin(api)
+    anonymous = _anonymous(api)
+    answers = [
+        ada.post("/api/tenant/invitations", json={"username": "dan", "display_name": "D\x00n"}),
+        anonymous.post("/api/auth/login", json={"username": "ali\x00ce", "password": "x" * 12}),
+        anonymous.post("/api/auth/one-time-link", json={"token": "t" * 30 + "\x00"}),
+    ]
+    assert [a.status_code for a in answers] == [422, 422, 422]
+    assert ada.post("/api/tenant/users/al%00ice/reset-link").status_code == 404
+
+
+def test_the_cut_off_uses_the_application_clock(api, monkeypatch):
+    """Session issue times come from this process (sessions.py), so the
+    password-change time must too; the database clock may differ."""
+    from datetime import UTC, datetime
+
+    fixed = datetime(2031, 1, 2, 3, 4, 5, tzinfo=UTC)
+
+    class _Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return fixed
+
+    token = _admin(api).post("/api/tenant/users/alice/reset-link").json()["token"]
+    monkeypatch.setattr(links, "datetime", _Clock)
+    assert _complete(_anonymous(api), token).status_code == 204
+    with connect() as conn:
+        stamped = conn.execute(
+            "SELECT password_changed_at FROM users WHERE username = 'alice'"
+        ).fetchone()["password_changed_at"]
+    assert stamped == fixed
+
+
+@pytest.mark.parametrize("hours", [0, -1, 169])
+def test_link_lifetime_is_bounded(hours):
+    from pydantic import ValidationError
+
+    from policy_advisor.config import Settings
+
+    with pytest.raises(ValidationError):
+        Settings(one_time_link_hours=hours)
