@@ -61,6 +61,30 @@ job opens an issue titled "Connector canary failed" with the `canary` label, or
 comments on the open one, with the last lines of the run. A source being down is
 something to know, not a defect in this repository.
 
+## When the Anthropic API is unavailable
+
+Every keyed job scores a failed model call as zero, so an account problem used to look
+like a quality regression: every gate fell to 0.000 and commented on its `eval-gate`
+issue. That ran for weeks twice: from 2026-10-30, when the repository secret held a
+revoked key (401 `invalid x-api-key`), and from 2026-11-13, when the account's credit
+ran out partway through a run (400 "credit balance is too low"). The issues filled with zeros that said nothing
+about the code.
+
+`scripts/check_anthropic_access.py` separates the two. It uses only the standard library,
+so it runs before anything is installed.
+
+| Situation | What the nightly does |
+|---|---|
+| Key rejected, not permitted, balance too low, usage limit reached, secret empty | The first job, `anthropic-access`, makes one `max_tokens=1` call, fails, and opens or comments on the issue "Nightly: Anthropic API unavailable" (label `eval-outage`). Every keyed job is skipped, so no `eval-gate` issue is touched. |
+| Rate limit, overload, a 5xx or a network error | Retried three times. Still failing, the jobs run anyway, because each call retries on its own; the outage issue is left as it is. |
+| Credit runs out partway through a run | Extraction and drafting scan their own output with `--scan`. An account error found there goes to the outage issue, not the threshold issue; the job still fails. |
+| The call succeeds | The outage issue, if open, is closed with a comment. |
+
+The check costs a few input tokens a night; listing models is free but does not reveal an
+empty balance. The key is never printed, and anything shaped like a key is redacted from
+the reason. The retrieval golden sets and case-reasoning invariants have no issue of their
+own; once the access check passes, a failure there is the job's own.
+
 ## What was decided and what is still open
 
 - The drafting threshold is 0.855 and the extraction F1 threshold 0.908, both set on
@@ -69,4 +93,5 @@ something to know, not a defect in this repository.
 - The canary issue needs the three connector secrets in the repository to probe the
   hosted servers; without them those rows are skipped, not failed.
 - Locally: `uv run python -m eval.run_drafting_eval --fixtures`,
-  `uv run python -m eval.run_connector_canaries`.
+  `uv run python -m eval.run_connector_canaries`, and
+  `python3 scripts/check_anthropic_access.py` with `ANTHROPIC_API_KEY` set.

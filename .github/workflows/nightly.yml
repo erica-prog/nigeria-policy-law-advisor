@@ -5,6 +5,11 @@ name: Nightly
 # key and reach live sources. A connector canary failure opens or updates an
 # issue rather than failing the workflow, because a source being down is not
 # a defect in this repository.
+#
+# `anthropic-access` runs first. When the key is rejected or the account has
+# no credit, it opens the "Nightly: Anthropic API unavailable" issue and the
+# keyed jobs are skipped, so an account problem is never scored as a quality
+# drop (docs/38). It closes that issue on the first run that gets through.
 on:
   schedule:
     - cron: "0 3 * * *"
@@ -17,7 +22,37 @@ env:
   TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/policy_advisor_test
 
 jobs:
+  anthropic-access:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      ANTHROPIC_WORKSPACE_ID: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: One call with the repository key
+        id: access
+        run: python3 scripts/check_anthropic_access.py
+        continue-on-error: true
+      - name: Open or update the outage issue
+        if: steps.access.outputs.available == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REASON: ${{ steps.access.outputs.reason }}
+        run: .github/scripts/outage-issue.sh open "$REASON"
+      - name: Close the outage issue
+        if: steps.access.outputs.available == 'true' && steps.access.outputs.transient != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/outage-issue.sh close
+      - name: Stop the keyed jobs
+        if: steps.access.outcome != 'success'
+        run: exit 1
+
   eval-gate:
+    needs: anthropic-access
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -79,6 +114,7 @@ jobs:
         continue-on-error: true
 
   case-reasoning-invariants:
+    needs: anthropic-access
     # Structural guarantees only - whether the legal reasoning is any good is a
     # human judgement against eval/case_reasoning_rubric.md, which is why
     # eval/run_case_reasoning_seed.py still has no automated verdict.
@@ -149,6 +185,7 @@ jobs:
           fi
 
   extraction-f1:
+    needs: anthropic-access
     # docs/34: the real models on 12 synthetic contracts. Gated at 0.908
     # (docs/39 D3: the median of three runs, 0.938, less 0.03). A drop opens
     # (or comments on) the "Extraction F1 below threshold" issue.
@@ -189,8 +226,19 @@ jobs:
           path: eval/extraction/last_run.json
           if-no-files-found: ignore
           retention-days: 30
-      - name: Open or update the extraction issue
+      - name: Tell an account problem from a low score
+        id: outage
         if: steps.extraction.outputs.code != '0'
+        run: python3 scripts/check_anthropic_access.py --scan extraction.txt
+        continue-on-error: true
+      - name: Report the outage instead
+        if: steps.outage.outputs.available == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REASON: ${{ steps.outage.outputs.reason }}
+        run: .github/scripts/outage-issue.sh open "$REASON"
+      - name: Open or update the extraction issue
+        if: steps.extraction.outputs.code != '0' && steps.outage.outputs.available != 'false'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -207,6 +255,7 @@ jobs:
         if: steps.extraction.outputs.code != '0'
         run: exit 1
   drafting-rubric:
+    needs: anthropic-access
     # docs/38: live drafts against the shared libraries, scored by the rubric.
     # Gated at 0.855 (docs/39 D3: the median of three runs, 0.885, less 0.03).
     # A drop opens (or comments on) the "Drafting rubric below threshold" issue.
@@ -251,8 +300,19 @@ jobs:
           path: eval/drafting/last_run.json
           if-no-files-found: ignore
           retention-days: 30
-      - name: Open or update the drafting issue
+      - name: Tell an account problem from a low score
+        id: outage
         if: steps.drafting.outputs.code != '0'
+        run: python3 scripts/check_anthropic_access.py --scan drafting.txt
+        continue-on-error: true
+      - name: Report the outage instead
+        if: steps.outage.outputs.available == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REASON: ${{ steps.outage.outputs.reason }}
+        run: .github/scripts/outage-issue.sh open "$REASON"
+      - name: Open or update the drafting issue
+        if: steps.drafting.outputs.code != '0' && steps.outage.outputs.available != 'false'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -270,6 +330,7 @@ jobs:
         run: exit 1
 
   live-evals:
+    needs: anthropic-access
     # docs/40: graded cases against the real model through the web API, judged
     # by JUDGE_MODEL. Advisory until D3 sets a threshold from three runs; then
     # add --fail-below and the eval-gate issue step the drafting job uses.

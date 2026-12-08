@@ -360,6 +360,29 @@ A smaller defect: `research_finished` logs `citations: 0` for every drafting run
 the drafts now hand in their sources through `submit_outline` rather than the final
 answer. The artefact manifest (`manifest_verified`) is the figure to read.
 
+### Two outages, and the runs between them (recorded 2026-12-07)
+
+- **2026-10-30 to 2026-10-31:** the repository secret held a revoked key; every model
+  call returned 401 `invalid x-api-key`.
+- **2026-11-01 to 2026-11-12:** a working key, all on `5e91a28` (the merge of P4-A-6
+  and P4-B). Eleven runs (12 to 18, 20 to 23) passed every job: both golden sets at
+  recall 0.9 or better, the case-reasoning invariants, extraction at 0.908 or better
+  and drafting at 0.855 or better. Both thresholds held on eleven fresh nights. Run 19
+  failed before any evaluation ran: GitHub answered 504 while installing `uv`. The
+  scores themselves, the first live-evals verdicts and the first US faithfulness
+  figures are in the job logs and artifacts, which need a GitHub sign-in to read; they
+  are recorded here once read. Artifacts from runs 19 to 24 expire 30 days after each
+  run (from 2026-12-08); the logs are kept for 90 days.
+- **From 2026-11-13:** the account's credit ran out partway through run 24 (extraction
+  passed; drafting, the golden set and the invariants then met the empty balance). Every
+  call since returns 400 "credit balance is too low". Still the case on 2026-12-07.
+
+In both outages every keyed gate scored 0.000 and commented on its `eval-gate` issue
+(issues 29 and 30), which read as a regression. The nightly now checks access first and
+reports an account problem on its own issue (docs/38, "When the Anthropic API is
+unavailable"). Comments on issues 29 and 30 dated 2026-10-30 to 2026-10-31 and from
+2026-11-13 are outages, not scores.
+
 ## 10. Implementation record
 
 | Slice | Branch | Commit | Verification | Notes |
