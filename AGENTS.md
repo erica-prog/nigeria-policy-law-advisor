@@ -14,7 +14,8 @@ developers. The agent must be robust enough for real professional use, not a dem
 
 Users must be able to:
 
-1. Log in and log out (sign-up and password reset are not yet in the web API).
+1. Log in and log out; join a firm by an admin's invitation and reset a password by an
+   admin-issued one-time link (no public sign-up; the screens come with the front-end phase).
 2. Create and manage separate legal cases (matters).
 3. Upload PDF and DOCX documents, including scanned PDFs.
 4. Ask questions about their uploaded documents.
@@ -106,6 +107,8 @@ rewriting it.
 | Tracing and cost ledger (spans, usage endpoint) | `src/policy_advisor/telemetry.py`, migration `0010`, `GET /api/usage`, `docs/32-tracing-and-cost-ledger.md` |
 | Bulk analysis (schemas, evidence, jobs, checks, API) | `src/policy_advisor/bulk/`, `src/policy_advisor/api/routers/bulk.py`, migration `0011`, `docs/33-bulk-analysis.md` |
 | Artefacts (outline, provenance, renderers, drafting) | `src/policy_advisor/artefacts/`, `src/policy_advisor/api/routers/artefacts.py`, migration `0012`, `docs/35-artefacts.md` |
+| Invitations and password reset (one-time links, session cut-off) | `src/policy_advisor/api/one_time_links.py`, migration `0015`, `docs/43-accounts-invitations-and-reset.md` |
+| Lawyer review packet and sign-off fields | `docs/review/` (generated), `scripts/build_review_packet.py`, `src/policy_advisor/signoff.py`, `docs/42-lawyer-review-packet.md` |
 | Review states (transitions, roles, events, queue) | `src/policy_advisor/review.py`, migration `0013`, `web/js/review.js`, `docs/36-review-states.md` |
 | Residency, retention, holds (settings, job, events) | `src/policy_advisor/retention.py`, `src/policy_advisor/api/routers/tenant.py`, migration `0014`, `scripts/run_retention.py`, `docs/37-residency-and-retention.md` |
 | Web API and browser client               | `src/policy_advisor/api/`, `web/`, `docs/17-web-app-mvp.md`     |

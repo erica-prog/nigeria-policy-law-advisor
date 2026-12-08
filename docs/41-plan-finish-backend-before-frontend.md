@@ -124,3 +124,10 @@ contract test and the Docker job on the pull request.
 N1 to N3 were accepted as recommended on 2026-12-08. F1 and F2 are blocked on O1 to O3.
 F3 and F4 need no key and start now, while the nightly recovers. Next action: F3 on
 `platform/phase-4-c-d`.
+
+## 10. Implementation record
+
+| Slice | Branch | Verification | Notes |
+|---|---|---|---|
+| F3 (P4-C) | `platform/phase-4-c-d` | `tests/test_review_packet.py`: strict sign-off rules, each loader refuses a half-recorded review, the packet matches the data, a recorded sign-off shows in the status; the packet test fails on a data change without a rebuild, the half-review tests fail without the both-or-neither rule | packet in `docs/review/` (docs/42); the review itself is O5 |
+| F4 (P4-D) | `platform/phase-4-c-d` | `tests/api/test_one_time_links.py` (13): invite and reset end to end, single use, a two-way race, expiry, hash only, voiding, firm boundary, admins only, old sessions ended, password bounds; the session, firm and voiding tests fail with their guard removed | API only (docs/43); the screens are the front-end phase's; security review owed (docs/41 §8) |

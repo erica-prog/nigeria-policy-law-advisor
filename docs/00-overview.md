@@ -85,6 +85,8 @@ Not "it runs on my machine." Specifically:
 - [39-plan-platform-phase-4.md](39-plan-platform-phase-4.md) — plan for Phase 4: the owed measurements and reviews, a live model evaluation harness with a distinct judge, account lifecycle, the contract clause parser, golden set growth, client screens, cost ceilings and documentation reconciliation; decisions accepted 2026-10-28
 - [40-plan-live-evaluation-harness.md](40-plan-live-evaluation-harness.md) — plan for Phase 4 slice P4-B: graded cases run against the real model through the web API, a deterministic grader and a distinct Claude judge, a fake connector that plants an instruction, a nightly job with verdicts kept as an artifact
 - [41-plan-finish-backend-before-frontend.md](41-plan-finish-backend-before-frontend.md) — plan, accepted 2026-12-08: what the backend still owes before the front-end phase (nightly health, the live-evals gate, the remaining Phase 4 backend slices, a model refresh trial, the API contract checked and frozen), the owner's blockers and three decisions for approval
+- [42-lawyer-review-packet.md](42-lawyer-review-packet.md) — the review packet generated into `docs/review/` for the reviewing lawyer, and sign-off recorded as `reviewed_by` and `reviewed_on` in the data each page covers
+- [43-accounts-invitations-and-reset.md](43-accounts-invitations-and-reset.md) — invitations and password reset by single-use, hashed, expiring links issued by a firm's admin; a reset ends older sessions; the threat model
 
 ## Explicitly out of scope (for now)
 - Generating the full codebase

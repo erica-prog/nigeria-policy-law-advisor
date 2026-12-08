@@ -44,7 +44,7 @@ Claude. Keep both under 200 lines; when they overlap, `AGENTS.md` wins.
 - The only product surface is the browser client in `web/` served by FastAPI. The
   Streamlit prototype was removed on 2026-10-24; do not reintroduce it.
 - Accounts: `uv run python -m scripts.add_user <username> "<Display Name>" [--tenant t --role r]`;
-  firms: `scripts.manage_tenants`. There is no sign-up endpoint yet. Every tenant-scoped
+  firms: `scripts.manage_tenants`. There is no public sign-up: admins invite and issue reset links (`docs/43`). Every tenant-scoped
   query runs under the database's row-level security (`docs/31`); tests run as the
   `default` tenant and the test database must be reachable as a superuser (it creates the
   application role).
