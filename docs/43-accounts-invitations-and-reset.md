@@ -12,7 +12,8 @@ lifecycle a firm can run itself, with no public sign-up and no email sender:
 1. **An admin invites a colleague.** `POST /api/tenant/invitations` creates the account in
    the admin's firm, with a role and no password, and returns a link once.
 2. **An admin issues a reset link** for a member of their own firm:
-   `POST /api/tenant/users/{username}/reset-link`.
+   `POST /api/tenant/users/{username}/reset-link`. Issuing it ends the member's sessions
+   and their old password at once; they get back in only through the link.
 3. **The admin hands the link over themselves**, by whatever channel the firm trusts. The
    system sends nothing.
 4. **The colleague opens the link and sets a password.** The client calls
@@ -31,7 +32,7 @@ lifecycle a firm can run itself, with no public sign-up and no email sender:
 | An admin resets a user in another firm | The target's own firm (their first membership, the one login uses) must be the admin's firm; a second membership in the admin's firm does not count. Otherwise the answer is 404, the same as for a user who does not exist. |
 | A user changes firm while a link is outstanding | A link counts only while the firm that issued it is still the user's own firm; it is checked again inside the completing transaction, so the old firm's admin cannot use it. |
 | Login tells existing accounts apart | A password over 72 bytes, or a NUL in the username, is refused before the lookup at the cost of one bcrypt check, so the status and the time are the same for every name. |
-| Someone who still has the old password, or an old session, keeps access | A completed link sets `users.password_changed_at`. A session cookie signed before that moment is refused on its next request, on every route. Both times come from the application's clock, so a database clock that drifts cannot let a session survive or refuse a fresh one. |
+| Someone who still has the old password, or an old session, keeps access | Issuing a reset link clears the password and sets `users.password_changed_at` at once, so a lost laptop or a departing colleague is cut off before anyone uses the link; completing a link sets it again. A session cookie signed before that moment is refused on its next request, on every route. Both times come from the application's clock, so a database clock that drifts cannot let a session survive or refuse a fresh one. |
 | A weak password | 12 to 72 bytes (bcrypt reads only the first 72, so longer is refused, not silently truncated), at least 5 different characters, and not the username. There is no common-password list yet. |
 | An invitation overwrites an account | Inviting an existing username is refused (409); reset is the only way to change a password. |
 
@@ -72,9 +73,10 @@ Two findings are design questions, not defects, and wait on the developer:
    resetting admins (the operator does it with a script); show the user "your password
    was reset through a link issued by ada on ..." at next login; write issue and
    completion to a database audit table like the review events.
-2. **An admin cannot cut off an account at once.** Issuing a reset link leaves the old
-   password and sessions valid until the link is used. Options: issuing a reset link
-   ends sessions and clears the password at once; or a separate "end sessions" action.
+2. **An admin cannot cut off an account at once.** *Decided 2026-12-08: issuing a reset
+   link ends the user's sessions and clears their password in the same transaction.* An
+   unused link therefore leaves the account locked until a new link is used, which is the
+   point. Test: `test_issuing_a_reset_cuts_off_access_at_once`.
 
 Also still open, smaller: no admin view of outstanding links and no way to revoke one
 except issuing another; link rows are never purged, and the firm reference has no

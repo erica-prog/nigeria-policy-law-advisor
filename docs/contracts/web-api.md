@@ -481,7 +481,9 @@ user's password changed through a link answers `401 unauthenticated` on every ro
   account joins the admin's firm with no password. `409 user_exists`; `400
   invalid_invitation` for a username outside 2 to 64 lowercase letters, digits, `.`, `-`, `_`.
 - `POST /api/tenant/users/{username}/reset-link` (admin) -> `201 OneTimeLink`; voids the
-  user's earlier open links. A user whose own firm (first membership, the one login uses)
+  user's earlier open links, and **at once** clears the user's password and ends their
+  sessions (behaviour: their next request answers `401`; they can log in again only
+  through the link). A user whose own firm (first membership, the one login uses)
   is not the admin's, or none, is `404 user_not_found`; a second membership in the
   admin's firm does not count.
 - `OneTimeLink` = `{ "username", "purpose": "invite" | "reset", "token", "link_path":

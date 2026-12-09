@@ -15,6 +15,7 @@ from policy_advisor import tenancy
 from policy_advisor.api import one_time_links as links
 from policy_advisor.api.credentials import create_user
 from policy_advisor.db import connect
+from tests.api.conftest import USERS
 
 NEW_PASSWORD = "correct horse battery"
 
@@ -123,6 +124,22 @@ def test_a_new_reset_link_voids_the_old_one(api):
     api.login("alice", NEW_PASSWORD)
 
 
+def test_issuing_a_reset_cuts_off_access_at_once(api):
+    """Decision 2 (docs/43): the old password and every session stop working
+    when the link is issued, before anyone uses it."""
+    alice = api.login("alice")
+    assert alice.get("/api/me").status_code == 200
+    token = _admin(api).post("/api/tenant/users/alice/reset-link").json()["token"]
+
+    assert alice.get("/api/me").status_code == 401
+    old_password = _anonymous(api).post(
+        "/api/auth/login", json={"username": "alice", "password": USERS["alice"]}
+    )
+    assert old_password.status_code == 401
+    assert _complete(_anonymous(api), token).status_code == 204
+    api.login("alice", NEW_PASSWORD)
+
+
 def test_a_reset_ends_every_older_session(api):
     alice = api.login("alice")
     assert alice.get("/api/me").status_code == 200
@@ -204,7 +221,9 @@ def test_a_link_dies_when_the_user_leaves_the_firm(api):
     anonymous = _anonymous(api)
     assert anonymous.post("/api/auth/one-time-link", json={"token": token}).status_code == 410
     assert _complete(anonymous, token).status_code == 410
-    api.login("bob")
+    fresh = _admin(api, "bea", "firm-b").post("/api/tenant/users/bob/reset-link")
+    assert _complete(anonymous, fresh.json()["token"]).status_code == 204  # his new firm's
+    api.login("bob", NEW_PASSWORD)
 
 
 def test_an_overlong_password_at_login_says_nothing_about_the_account(api):

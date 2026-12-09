@@ -140,8 +140,22 @@ def invite(
         return _issue(conn, username, tenant_id, "invite", created_by)
 
 
+def _cut_off(conn, username: str) -> None:  # type: ignore[no-untyped-def]
+    """End the user's sessions and refuse the old password, now.
+
+    A reset is asked for when a password is lost, a laptop is gone or someone
+    is leaving, so access stops when the link is issued, not when it is used
+    (docs/43, decision 2). The time is the application's, like the session's.
+    """
+    conn.execute(
+        "UPDATE users SET password_hash = NULL, password_changed_at = %s WHERE username = %s",
+        (datetime.now(UTC), username),
+    )
+
+
 def reset_link(username: str, tenant_id: str, created_by: str) -> IssuedLink:
-    """A reset link for a user whose own firm is `tenant_id`.
+    """A reset link for a user whose own firm is `tenant_id`. Issuing it ends
+    the user's sessions and their old password at once (`_cut_off`).
 
     A second membership elsewhere does not count: login uses the first, so a
     link issued on the strength of a later one would hand another firm's
@@ -159,6 +173,7 @@ def reset_link(username: str, tenant_id: str, created_by: str) -> IssuedLink:
         ).fetchone()
         if home is None or home["tenant_id"] != tenant_id:
             raise UserNotInTenant(username)
+        _cut_off(conn, username)
         return _issue(conn, username, tenant_id, "reset", created_by)
 
 
