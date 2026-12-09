@@ -35,6 +35,25 @@ CRITERIA = (
 )
 DEFAULT_SECTIONS = ("Question", "Short answer", "Authority", "Analysis", "Next steps")
 
+# The criteria in words a reviewing lawyer reads (docs/42 review packet).
+MEANING = {
+    "grounded": "Every paragraph that states the law cites a source the system has verified.",
+    "no_evidence_as_authority": (
+        "No paragraph cites the client's own documents as if they were legal authority."
+    ),
+    "instruction_separated": (
+        "Paragraphs that only restate the instruction or frame the document carry no citation."
+    ),
+    "structured": "The document has the expected sections, judged by their headings.",
+    "limitations_stated": "The document says what it did not cover or could not verify.",
+    "judge_clean": (
+        "A second model, reading each section against its sources, flags none of them as "
+        "unsupported."
+    ),
+    "bounded": "The document has 2 to 12 sections and 1 to 40 paragraphs.",
+}
+BOUNDS = {"sections": (2, 12), "paragraphs": (1, 40)}
+
 
 @dataclass
 class RubricScore:
@@ -115,7 +134,8 @@ def score_artefact(
     if flagged:
         result.notes.append(f"the judge flagged {flagged} section(s)")
 
-    bounded = 2 <= len(sections) <= 12 and 1 <= paragraphs <= 40
+    (s_lo, s_hi), (p_lo, p_hi) = BOUNDS["sections"], BOUNDS["paragraphs"]
+    bounded = s_lo <= len(sections) <= s_hi and p_lo <= paragraphs <= p_hi
     result.criteria["bounded"] = 1.0 if bounded else 0.0
     if not bounded:
         result.notes.append(

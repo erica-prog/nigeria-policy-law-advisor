@@ -22,7 +22,9 @@ class JudgeVerdict(BaseModel):
 def judge_check(llm: ChatAnthropic, text: str, retrieved_chunks) -> StepCheckOutcome:
     authorities_text = "\n\n".join(f"[{c.metadata['locator']}]\n{c.text}" for c in retrieved_chunks)
     judge_llm = llm.with_structured_output(JudgeVerdict)
-    messages = JUDGE_PROMPT.format_messages(authorities=authorities_text or "(none provided)", text=text)
+    messages = JUDGE_PROMPT.format_messages(
+        authorities=authorities_text or "(none provided)", text=text
+    )
     result = as_model(call_with_retry(lambda: judge_llm.invoke(messages)), JudgeVerdict)
     flagged = result.verdict.strip().upper() == "FLAGGED"
     return StepCheckOutcome(faithful=not flagged, judge_flagged=flagged, judge_notes=result.notes)

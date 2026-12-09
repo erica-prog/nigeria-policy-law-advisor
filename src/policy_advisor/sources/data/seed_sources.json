@@ -1,9 +1,10 @@
 {
   "version": 1,
-  "reviewed_by_lawyer": false,
   "sources": [
     {
       "source_id": "web-official-ng",
+      "reviewed_by": null,
+      "reviewed_on": null,
       "name": "Official Nigerian government websites (web search)",
       "country": "NG",
       "tier": "authority",
@@ -33,6 +34,8 @@
     },
     {
       "source_id": "us-ecfr",
+      "reviewed_by": null,
+      "reviewed_on": null,
       "name": "Electronic Code of Federal Regulations (eCFR)",
       "country": "US",
       "tier": "authority",
@@ -63,6 +66,8 @@
     },
     {
       "source_id": "us-federal-register",
+      "reviewed_by": null,
+      "reviewed_on": null,
       "name": "Federal Register",
       "country": "US",
       "tier": "authority",
@@ -93,6 +98,8 @@
     },
     {
       "source_id": "us-regulations-gov",
+      "reviewed_by": null,
+      "reviewed_on": null,
       "name": "Regulations.gov dockets and comments",
       "country": "US",
       "tier": "authority",
@@ -123,6 +130,8 @@
     },
     {
       "source_id": "us-courtlistener",
+      "reviewed_by": null,
+      "reviewed_on": null,
       "name": "CourtListener (Free Law Project) case law",
       "country": "US",
       "tier": "authority",
@@ -158,6 +167,8 @@
     },
     {
       "source_id": "us-govinfo",
+      "reviewed_by": null,
+      "reviewed_on": null,
       "name": "GovInfo (US Government Publishing Office)",
       "country": "US",
       "tier": "authority",
@@ -185,6 +196,8 @@
     },
     {
       "source_id": "us-uscis-policy-manual",
+      "reviewed_by": null,
+      "reviewed_on": null,
       "name": "USCIS Policy Manual",
       "country": "US",
       "tier": "authority",
@@ -210,6 +223,8 @@
     },
     {
       "source_id": "us-reports-loc",
+      "reviewed_by": null,
+      "reviewed_on": null,
       "name": "United States Reports (bound volumes, Library of Congress)",
       "country": "US",
       "tier": "authority",
@@ -236,6 +251,8 @@
     },
     {
       "source_id": "ng-nigerialii",
+      "reviewed_by": null,
+      "reviewed_on": null,
       "name": "NigeriaLII (Nigerian Legal Information Institute)",
       "country": "NG",
       "tier": "authority",
@@ -262,6 +279,8 @@
     },
     {
       "source_id": "ng-nass",
+      "reviewed_by": null,
+      "reviewed_on": null,
       "name": "National Assembly of Nigeria (Acts and Bills)",
       "country": "NG",
       "tier": "authority",
@@ -287,6 +306,8 @@
     },
     {
       "source_id": "ng-ndpc",
+      "reviewed_by": null,
+      "reviewed_on": null,
       "name": "Nigeria Data Protection Commission (ndpc.gov.ng)",
       "country": "NG",
       "tier": "authority",
@@ -314,6 +335,8 @@
     },
     {
       "source_id": "ng-nis",
+      "reviewed_by": null,
+      "reviewed_on": null,
       "name": "Nigeria Immigration Service (immigration.gov.ng)",
       "country": "NG",
       "tier": "authority",
@@ -341,6 +364,8 @@
     },
     {
       "source_id": "ng-fhc",
+      "reviewed_by": null,
+      "reviewed_on": null,
       "name": "Federal High Court of Nigeria (fhc.gov.ng)",
       "country": "NG",
       "tier": "authority",

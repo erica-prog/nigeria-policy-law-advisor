@@ -54,7 +54,9 @@ def exchange_from_result(question: str, result: "AnswerResult") -> ChatExchange:
         faithful=result.faithful,
         unsupported_citations=list(result.unsupported_citations),
         web_citations=[{"title": c.title, "url": c.url} for c in result.web_citations],
-        sources=[{key: chunk.metadata.get(key) for key in _SOURCE_FIELDS} for chunk in result.retrieved],
+        sources=[
+            {key: chunk.metadata.get(key) for key in _SOURCE_FIELDS} for chunk in result.retrieved
+        ],
     )
 
 
@@ -67,11 +69,22 @@ def save_exchange(username: str, matter_id: str, exchange: ChatExchange) -> None
         }
     )
     with connect() as conn, transaction(conn):
-        conn.execute("INSERT INTO matters (matter_id) VALUES (%s) ON CONFLICT (matter_id) DO NOTHING", (matter_id,))
+        conn.execute(
+            "INSERT INTO matters (matter_id) VALUES (%s) ON CONFLICT (matter_id) DO NOTHING",
+            (matter_id,),
+        )
         conn.execute(
             "INSERT INTO chat_exchanges (username, matter_id, question, answer, source, faithful, citations) "
             "VALUES (%s, %s, %s, %s, %s, %s, %s)",
-            (username, matter_id, exchange.question, exchange.answer, exchange.source, exchange.faithful, citations),
+            (
+                username,
+                matter_id,
+                exchange.question,
+                exchange.answer,
+                exchange.source,
+                exchange.faithful,
+                citations,
+            ),
         )
         conn.execute(
             "DELETE FROM chat_exchanges WHERE username = %(user)s AND matter_id = %(matter)s AND id NOT IN ("

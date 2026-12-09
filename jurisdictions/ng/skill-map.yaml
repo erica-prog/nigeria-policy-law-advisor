@@ -1,6 +1,7 @@
 version: 1
 jurisdiction: ng
-reviewed_by_lawyer: false
+reviewed_by: null      # the reviewing lawyer's name (docs/42)
+reviewed_on: null      # the date of the review, e.g. 2026-12-08
 practice_areas:
   civil-procedure:
     bodies: [ng-fhc, ng-lagos-high-court, ng-lagos-magistrates, ng-ca, ng-sc]

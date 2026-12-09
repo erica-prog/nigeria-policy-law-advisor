@@ -59,14 +59,18 @@ def migrate(matters_dir: Path, dry_run: bool = False) -> list[tuple[str, str | N
         if owner is not None:
             set_matter_owner(matter_id, owner)
         if chunks:
-            replace_matter_chunks(matter_id, chunks, embed_texts([chunk["text"] for chunk in chunks]))
+            replace_matter_chunks(
+                matter_id, chunks, embed_texts([chunk["text"] for chunk in chunks])
+            )
     return migrated
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--matters-dir", type=Path, default=MATTERS_DIR)
-    parser.add_argument("--dry-run", action="store_true", help="list what would move, change nothing")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="list what would move, change nothing"
+    )
     args = parser.parse_args()
 
     migrated = migrate(args.matters_dir, dry_run=args.dry_run)

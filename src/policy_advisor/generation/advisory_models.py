@@ -48,17 +48,27 @@ class RecommendedAction(BaseModel):
 
 
 class KeyAuthority(BaseModel):
-    locator: str = Field(description="Exact locator, e.g. 'Order 5 Rule 3' - must already appear in the analysis")
-    why: str = Field(description="One sentence on what this authority does for the recommended position")
+    locator: str = Field(
+        description="Exact locator, e.g. 'Order 5 Rule 3' - must already appear in the analysis"
+    )
+    why: str = Field(
+        description="One sentence on what this authority does for the recommended position"
+    )
 
 
 class AdvisoryOpinion(BaseModel):
     """The part Claude generates. No confidence field on purpose."""
 
-    recommended_position: str = Field(description="The position to run, and why it is the stronger one")
+    recommended_position: str = Field(
+        description="The position to run, and why it is the stronger one"
+    )
     outcome_direction: OutcomeDirection
-    likely_outcome: str = Field(description="What that direction rests on, in two or three sentences")
-    turns_on: str = Field(description="The single fact or authority that would most change this assessment")
+    likely_outcome: str = Field(
+        description="What that direction rests on, in two or three sentences"
+    )
+    turns_on: str = Field(
+        description="The single fact or authority that would most change this assessment"
+    )
     next_steps: list[RecommendedAction] = Field(default_factory=list)
     key_authorities: list[KeyAuthority] = Field(default_factory=list)
 
@@ -102,7 +112,9 @@ def assess_outcome_confidence(issues: list[IssueAnalysis]) -> tuple[str, str]:
         reasons.append("at least one issue failed its citation check")
     if any(issue.from_web for issue in issues):
         reasons.append("at least one issue rests on a web source not checked against this matter")
-    weak = [issue for issue in issues if issue.confidence != CONFIDENCE_STRONG and not issue.from_web]
+    weak = [
+        issue for issue in issues if issue.confidence != CONFIDENCE_STRONG and not issue.from_web
+    ]
     if weak:
         reasons.append(f"{len(weak)} of {len(issues)} issues lack strong authority in this matter")
 

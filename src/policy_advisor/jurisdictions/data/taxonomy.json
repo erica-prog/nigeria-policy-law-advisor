@@ -1,6 +1,7 @@
 {
   "version": 1,
-  "reviewed_by_lawyer": false,
+  "reviewed_by": null,
+  "reviewed_on": null,
   "countries": {
     "NG": {"name": "Nigeria"},
     "US": {"name": "United States of America"}

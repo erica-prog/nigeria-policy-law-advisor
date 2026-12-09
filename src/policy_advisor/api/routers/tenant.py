@@ -9,14 +9,22 @@ from policy_advisor import tenancy
 from policy_advisor.api.credentials import UserRecord
 from policy_advisor.api.deps import CurrentUser, require_role
 from policy_advisor.api.errors import ApiError
+from policy_advisor.api import one_time_links as links
+from policy_advisor.api.credentials import UserExists
 from policy_advisor.api.schemas import (
+    InvitationCreate,
+    OneTimeLinkOut,
     RetentionEventList,
     RetentionEventOut,
     TenantOut,
     TenantUpdate,
 )
 from policy_advisor import config
+from policy_advisor.logging_utils import log_event
 from policy_advisor.retention import retention_events
+import logging
+
+_logger = logging.getLogger("policy_advisor.api")
 
 router = APIRouter(prefix="/api/tenant", tags=["tenant"])
 
@@ -78,3 +86,65 @@ def my_retention_events(
             for r in retention_events(user.tenant_id)
         ]
     )
+
+
+def link_out(issued: links.IssuedLink) -> OneTimeLinkOut:
+    return OneTimeLinkOut(
+        username=issued.username,
+        purpose=issued.purpose,
+        token=issued.token,
+        link_path=f"/#/set-password/{issued.token}",
+        expires_at=issued.expires_at.isoformat(),
+    )
+
+
+@router.post("/invitations", response_model=OneTimeLinkOut, status_code=201)
+def invite_member(
+    body: InvitationCreate, user: Annotated[UserRecord, Depends(require_role("admin"))]
+) -> OneTimeLinkOut:
+    """An admin adds a colleague to their own firm (docs/43). The account has
+    no password until the colleague opens the link."""
+    assert user.tenant_id is not None
+    try:
+        issued = links.invite(
+            body.username.strip(),
+            body.display_name,
+            body.role,
+            user.tenant_id,
+            created_by=user.username,
+            email=body.email.strip(),
+        )
+    except UserExists:
+        raise ApiError(409, "user_exists", "That username is taken.") from None
+    except ValueError as exc:
+        raise ApiError(400, "invalid_invitation", str(exc)) from None
+    log_event(
+        _logger,
+        "invitation_created",
+        admin=user.username,
+        username=issued.username,
+        tenant_id=user.tenant_id,
+        role=body.role,
+    )
+    return link_out(issued)
+
+
+@router.post("/users/{username}/reset-link", response_model=OneTimeLinkOut, status_code=201)
+def reset_member_password(
+    username: str, user: Annotated[UserRecord, Depends(require_role("admin"))]
+) -> OneTimeLinkOut:
+    """A reset link for a member of the admin's own firm; any other username
+    is 404, so firms cannot learn each other's usernames."""
+    assert user.tenant_id is not None
+    try:
+        issued = links.reset_link(username, user.tenant_id, created_by=user.username)
+    except links.UserNotInTenant:
+        raise ApiError(404, "user_not_found", "No such user in your firm.") from None
+    log_event(
+        _logger,
+        "reset_link_created",
+        admin=user.username,
+        username=username,
+        tenant_id=user.tenant_id,
+    )
+    return link_out(issued)

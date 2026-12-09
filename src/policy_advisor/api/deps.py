@@ -14,7 +14,7 @@ from policy_advisor.api.errors import ApiError
 from policy_advisor.api.jobs import JobTable
 from policy_advisor.api.schemas import MATTER_ID_PATTERN
 from policy_advisor.api.services import AdvisorServices
-from policy_advisor.api.sessions import SESSION_COOKIE, read_session
+from policy_advisor.api.sessions import SESSION_COOKIE, outlived_password, read_session
 from policy_advisor.config import LIBRARY_MATTER_IDS
 from policy_advisor.ingestion.matter_store import get_matter_owner, share_for
 from policy_advisor.tenancy import current_tenant, membership
@@ -38,8 +38,10 @@ def current_user(request: Request) -> UserRecord:
     token = request.cookies.get(SESSION_COOKIE)
     session = read_session(token) if token else None
     user = get_user(session[0]) if session else None
-    if user is None or session is None:
+    if user is None or session is None or token is None:
         raise ApiError(401, "unauthenticated", "Log in to continue.")
+    if outlived_password(token, user.password_changed_at):
+        raise ApiError(401, "unauthenticated", "Your password changed. Log in again.")
     member = membership(user.username)
     if member is None or (session[1] is not None and session[1] != member.tenant_id):
         raise ApiError(401, "unauthenticated", "Log in again to continue.")

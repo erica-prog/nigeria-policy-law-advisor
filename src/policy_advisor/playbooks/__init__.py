@@ -22,6 +22,7 @@ from typing import Any
 import yaml
 
 from policy_advisor.jurisdictions import load_taxonomy
+from policy_advisor.signoff import InvalidSignOff, SignOff, read_signoff
 
 MODES = ("analysis", "research", "question")
 
@@ -48,6 +49,7 @@ class Playbook:
     attribution: str = ""
     eval_file: str | None = None
     source_ids: tuple[str, ...] = ()
+    signoff: SignOff = SignOff()
 
     def allows_tool(self, tool: str) -> bool:
         return any(fnmatchcase(tool, pattern) for pattern in self.allowed_tools)
@@ -145,7 +147,15 @@ def parse_playbook(raw: dict[str, Any], *, origin: str = "<memory>") -> Playbook
         attribution=str(raw.get("attribution") or "").strip(),
         eval_file=raw.get("eval_file"),
         source_ids=_as_tuple(raw.get("source_ids"), name="source_ids", playbook=pid),
+        signoff=_signoff(raw, pid),
     )
+
+
+def _signoff(raw: dict, pid: str) -> SignOff:
+    try:
+        return read_signoff(raw, f"playbook {pid}")
+    except InvalidSignOff as exc:
+        raise InvalidPlaybook(str(exc)) from None
 
 
 def _data_files() -> list[tuple[str, str]]:

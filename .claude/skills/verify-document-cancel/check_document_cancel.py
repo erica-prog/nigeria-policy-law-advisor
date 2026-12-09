@@ -191,15 +191,11 @@ def _confirm_on_real_code(shape: str) -> dict:
     matter = MatterAccess(id=matter_id, owner="verify", read_only=False)
     run_lines, run_start = inspect.getsourcelines(type(table).run)
     ready_line = next(
-        run_start + index
-        for index, line in enumerate(run_lines)
-        if 'job.status = "ready"' in line
+        run_start + index for index, line in enumerate(run_lines) if 'job.status = "ready"' in line
     )
     delete_lines, delete_start = inspect.getsourcelines(delete_document)
     forget_line = next(
-        delete_start + index
-        for index, line in enumerate(delete_lines)
-        if "forget_document" in line
+        delete_start + index for index, line in enumerate(delete_lines) if "forget_document" in line
     )
 
     def trace_run(frame, event, _arg):

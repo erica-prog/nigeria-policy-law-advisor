@@ -12,16 +12,17 @@ written per document family, so the faithfulness check can tell a pinpoint
 inside a retrieved passage from a different passage altogether. See
 `locators.py`.
 
-Both files are package data so they ship with the code. A practising lawyer
-has not yet reviewed them (`reviewed_by_lawyer` is false in the taxonomy); the
-human-readable guides per country live in `jurisdictions/<country>/` at the
-repository root.
+Both files are package data so they ship with the code. A lawyer's sign-off
+is recorded in the taxonomy as `reviewed_by` and `reviewed_on` (docs/42); the
+review packet in `docs/review/` is what the lawyer reads. The human-readable
+guides per country live in `jurisdictions/<country>/` at the repository root.
 """
 
 import json
 from dataclasses import dataclass, field
 from functools import lru_cache
 from importlib import resources
+from policy_advisor.signoff import SignOff, read_signoff
 
 
 class UnknownJurisdiction(ValueError):
@@ -59,8 +60,12 @@ class Taxonomy:
     jurisdictions: dict[str, Jurisdiction]
     bodies: dict[str, Body]
     practice_areas: dict[str, str]
-    reviewed_by_lawyer: bool = False
+    signoff: SignOff = SignOff()
     _aliases: dict[str, str] = field(default_factory=dict, repr=False)
+
+    @property
+    def reviewed_by_lawyer(self) -> bool:
+        return self.signoff.signed
 
     def resolve(self, value: str | None) -> Jurisdiction | None:
         """The jurisdiction for an id or alias; None for None or empty."""
@@ -126,7 +131,7 @@ def load_taxonomy() -> Taxonomy:
         jurisdictions=jurisdictions,
         bodies=bodies,
         practice_areas={pid: p["name"] for pid, p in raw["practice_areas"].items()},
-        reviewed_by_lawyer=bool(raw.get("reviewed_by_lawyer", False)),
+        signoff=read_signoff(raw, "taxonomy.json"),
         _aliases=aliases,
     )
 

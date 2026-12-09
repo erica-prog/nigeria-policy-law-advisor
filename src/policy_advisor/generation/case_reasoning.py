@@ -75,7 +75,11 @@ def _cited_locators(issue_args: IssueArguments) -> list[str]:
 
 
 def _unsupported_citations(issue_args: IssueArguments, available_locators: set[str]) -> list[str]:
-    return [loc for loc in _cited_locators(issue_args) if not is_supported_citation(loc, available_locators)]
+    return [
+        loc
+        for loc in _cited_locators(issue_args)
+        if not is_supported_citation(loc, available_locators)
+    ]
 
 
 def _issue_args_as_text(issue_args: IssueArguments) -> str:
@@ -97,6 +101,7 @@ class CaseReasoningChain:
         self._settings = settings
         self._retriever = retriever if retriever is not None else HybridRetriever()
         self._logger = get_logger("policy_advisor.case_reasoning", settings.log_level)
+
         def _client(max_tokens: int, timeout: float) -> ChatAnthropic:
             return chat_model(settings, api_key, max_tokens=max_tokens, timeout=timeout)
 
@@ -124,7 +129,12 @@ class CaseReasoningChain:
         return result.issues
 
     def _generate_issue_arguments(
-        self, case_facts: str, issue: str, context: str, response_language: str, correction: str | None = None
+        self,
+        case_facts: str,
+        issue: str,
+        context: str,
+        response_language: str,
+        correction: str | None = None,
     ) -> IssueArguments:
         messages = ARGUMENT_GENERATION_PROMPT.format_messages(
             case_facts=case_facts, issue=issue, context=context, response_language=response_language
@@ -197,7 +207,10 @@ class CaseReasoningChain:
     ) -> IssueAnalysis:
         report_stage("reading_documents")
         retrieved: list[RetrievedChunk] = self._retriever.retrieve(
-            issue, top_k=self._settings.retrieval_top_k, matter_id=matter_id, jurisdiction=jurisdiction
+            issue,
+            top_k=self._settings.retrieval_top_k,
+            matter_id=matter_id,
+            jurisdiction=jurisdiction,
         )
 
         if retrieved and self._retriever.needs_relevance_adjudication(retrieved):
@@ -216,7 +229,10 @@ class CaseReasoningChain:
             return self._issue_from_web(issue, response_language)
 
         available_locators = {c.metadata["locator"] for c in retrieved}
-        context = "\n\n".join(f"[{c.metadata['locator']}]\n{c.text}" for c in retrieved) or "(no authorities retrieved)"
+        context = (
+            "\n\n".join(f"[{c.metadata['locator']}]\n{c.text}" for c in retrieved)
+            or "(no authorities retrieved)"
+        )
 
         report_stage("writing")
         issue_args = self._generate_issue_arguments(case_facts, issue, context, response_language)
@@ -224,7 +240,9 @@ class CaseReasoningChain:
         unverified = False
 
         if unsupported:
-            log_event(self._logger, "issue_check_failed_retrying", issue=issue, unsupported=unsupported)
+            log_event(
+                self._logger, "issue_check_failed_retrying", issue=issue, unsupported=unsupported
+            )
             correction = (
                 f"Your previous answer cited {unsupported}, which are not in the provided context. "
                 "Revise your answer and cite ONLY locators that appear in the context passages above."
@@ -235,13 +253,20 @@ class CaseReasoningChain:
             unsupported = _unsupported_citations(issue_args, available_locators)
             if unsupported:
                 unverified = True
-                log_event(self._logger, "issue_check_failed_after_retry", issue=issue, unsupported=unsupported)
+                log_event(
+                    self._logger,
+                    "issue_check_failed_after_retry",
+                    issue=issue,
+                    unsupported=unsupported,
+                )
 
         report_stage("checking_citations")
         judge_outcome = judge_check(self._llm, _issue_args_as_text(issue_args), retrieved)
         if judge_outcome.judge_flagged:
             unverified = True
-            log_event(self._logger, "issue_judge_flagged", issue=issue, notes=judge_outcome.judge_notes)
+            log_event(
+                self._logger, "issue_judge_flagged", issue=issue, notes=judge_outcome.judge_notes
+            )
 
         if not retrieved:
             confidence = CONFIDENCE_NO_AUTHORITY
@@ -285,7 +310,9 @@ class CaseReasoningChain:
             for i in issues
         )
         messages = SYNTHESIS_PROMPT.format_messages(
-            case_facts=case_facts, issue_summaries=issue_summaries, response_language=response_language
+            case_facts=case_facts,
+            issue_summaries=issue_summaries,
+            response_language=response_language,
         )
         report_stage("writing")
         overall_position = self._llm.invoke(messages).content
@@ -328,7 +355,12 @@ class CaseReasoningChain:
         allow_web_fallback: bool = False,
     ) -> CaseReasoningResult:
         response_language = LANGUAGE_NAMES.get(conversation_language, "English")
-        log_event(self._logger, "case_analysis_started", matter_id=matter_id, conversation_language=conversation_language)
+        log_event(
+            self._logger,
+            "case_analysis_started",
+            matter_id=matter_id,
+            conversation_language=conversation_language,
+        )
         report_stage("writing")
         issues = self._identify_issues(case_facts, response_language)
         issue_analyses = [

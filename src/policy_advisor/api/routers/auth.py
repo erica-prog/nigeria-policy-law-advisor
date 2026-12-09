@@ -3,7 +3,11 @@ from fastapi import APIRouter, Request, Response, status
 from policy_advisor.api.credentials import get_user, verify_credentials
 from policy_advisor.api.deps import CurrentUser, Services
 from policy_advisor.api.errors import ApiError
+from policy_advisor.api import one_time_links as links
 from policy_advisor.api.schemas import (
+    OneTimeLinkCheck,
+    OneTimeLinkComplete,
+    OneTimeLinkInfo,
     UsageOut,
     UsageRow,
     HealthOut,
@@ -18,6 +22,7 @@ from policy_advisor.tenancy import Role, membership
 from policy_advisor.api.sessions import (
     SESSION_COOKIE,
     clear_session_cookie,
+    outlived_password,
     read_session,
     set_session_cookie,
 )
@@ -86,6 +91,8 @@ def session(request: Request) -> SessionOut:
     token = request.cookies.get(SESSION_COOKIE)
     session_claims = read_session(token) if token else None
     user = get_user(session_claims[0]) if session_claims else None
+    if user is not None and token and outlived_password(token, user.password_changed_at):
+        user = None
     member = membership(user.username) if user else None
     if user is None or member is None:
         return SessionOut(user=None)
@@ -113,3 +120,45 @@ def usage(
         by_kind=[UsageRow(**{k: v for k, v in r.items()}) for r in totals["by_kind"]],
         by_matter=[UsageRow(**{k: v for k, v in r.items()}) for r in totals["by_matter"]],
     )
+
+
+_LINK_INVALID = (
+    "This link has expired or has already been used. Ask your administrator for a new one."
+)
+
+
+def _info(info: links.LinkInfo) -> OneTimeLinkInfo:
+    return OneTimeLinkInfo(
+        username=info.username,
+        display_name=info.display_name,
+        purpose=info.purpose,
+        expires_at=info.expires_at.isoformat(),
+    )
+
+
+@router.post("/auth/one-time-link", response_model=OneTimeLinkInfo)
+def check_one_time_link(body: OneTimeLinkCheck, services: Services) -> OneTimeLinkInfo:
+    """Whose link this is, so the page can greet them. Consumes nothing.
+    The token travels in the body, never the URL, so no access log holds it."""
+    try:
+        return _info(links.describe(body.token))
+    except links.LinkInvalid:
+        log_event(services.logger, "one_time_link_refused", step="check")
+        raise ApiError(410, "link_invalid", _LINK_INVALID) from None
+
+
+@router.post("/auth/one-time-link/complete", status_code=status.HTTP_204_NO_CONTENT)
+def complete_one_time_link(body: OneTimeLinkComplete, services: Services) -> Response:
+    """Set the password and spend the link; the user then logs in as usual.
+    Every session from before this moment is refused from now on."""
+    try:
+        info = links.complete(body.token, body.password)
+    except links.LinkInvalid:
+        log_event(services.logger, "one_time_link_refused", step="complete")
+        raise ApiError(410, "link_invalid", _LINK_INVALID) from None
+    except links.WeakPassword as exc:
+        raise ApiError(400, "weak_password", str(exc)) from None
+    log_event(
+        services.logger, "one_time_link_completed", username=info.username, purpose=info.purpose
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
