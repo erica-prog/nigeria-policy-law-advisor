@@ -75,7 +75,9 @@ value outside the taxonomy is rejected with `422` (`unknown_jurisdiction` on upl
   `shared_key_allowed` mirrors `ALLOW_SHARED_ANTHROPIC_KEY`. Whether a particular user
   can get answers is on `/api/me`.
 - `GET /api/me` -> `User = { "username": "jdoe", "display_name": "Jane Doe", "tenant_id": "default", "role": "lawyer",
-  "advisor_ready": true, "key_source": "user" | "shared" | null }`. `advisor_ready` is
+  "advisor_ready": true, "key_source": "user" | "shared" | null,
+  "recent_password_resets": [ { "issued_by": "ada", "completed_at": "..." } ] }`
+  (revision 4; see "Invitations and password reset"). `advisor_ready` is
   true when a key can be resolved for this user (revision 3); `key_source` says whose.
 - `GET /api/session` -> `{ "user": User | null }`. Always `200`, with or without a valid
   cookie, so the client can bootstrap without a 401 in the browser console. No auth.
@@ -483,7 +485,13 @@ user's password changed through a link answers `401 unauthenticated` on every ro
 - `POST /api/tenant/users/{username}/reset-link` (admin) -> `201 OneTimeLink`; voids the
   user's earlier open links, and **at once** clears the user's password and ends their
   sessions (behaviour: their next request answers `401`; they can log in again only
-  through the link). A user whose own firm (first membership, the one login uses)
+  through the link). An admin as the target, the caller included, is `403
+  admin_reset_by_operator`: admins are reset by the operator with
+  `scripts.manage_tenants reset-link <username>`.
+- `User.recent_password_resets` (on login, `GET /api/me` and `GET /api/session`): resets of
+  this user's password completed in the last 90 days, newest first, at most 5. `issued_by`
+  is the issuing admin's username, or `"(operator)"`. The client shows them after login so
+  a reset the user did not ask for is seen. Additive; empty for most users. A user whose own firm (first membership, the one login uses)
   is not the admin's, or none, is `404 user_not_found`; a second membership in the
   admin's firm does not count.
 - `OneTimeLink` = `{ "username", "purpose": "invite" | "reset", "token", "link_path":

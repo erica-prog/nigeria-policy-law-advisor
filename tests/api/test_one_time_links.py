@@ -322,3 +322,54 @@ def test_link_lifetime_is_bounded(hours):
 
     with pytest.raises(ValidationError):
         Settings(one_time_link_hours=hours)
+
+
+# Decision 1 (docs/43): admins are reset by the operator; resets are shown.
+
+
+def test_an_admin_cannot_reset_another_admin_or_themselves(api):
+    ada = _admin(api)
+    _admin(api, "abe")  # a second admin in the same firm
+    for target in ("abe", "ada"):
+        refused = ada.post(f"/api/tenant/users/{target}/reset-link")
+        assert refused.status_code == 403
+        assert refused.json()["error"]["code"] == "admin_reset_by_operator"
+    assert ada.get("/api/me").status_code == 200  # refused before anything was cut off
+    api.login("abe", "abe-pass-12345")
+    with connect() as conn:
+        assert conn.execute("SELECT count(*) AS n FROM one_time_links").fetchone()["n"] == 0
+
+
+def test_the_operator_resets_an_admin(api, capsys):
+    from scripts import manage_tenants
+
+    _admin(api)
+    assert manage_tenants.main(["reset-link", "ada"]) == 0
+    printed = capsys.readouterr().out
+    token = printed.split("/#/set-password/")[1].split()[0]
+    assert _complete(_anonymous(api), token).status_code == 204
+    me = api.login("ada", NEW_PASSWORD).get("/api/me").json()
+    assert me["role"] == "admin"
+    assert [n["issued_by"] for n in me["recent_password_resets"]] == [links.OPERATOR]
+
+
+def test_the_user_sees_who_reset_their_password(api):
+    before = api.login("alice").get("/api/me").json()
+    assert before["recent_password_resets"] == []
+    token = _admin(api).post("/api/tenant/users/alice/reset-link").json()["token"]
+    assert _complete(_anonymous(api), token).status_code == 204
+
+    anonymous = _anonymous(api)
+    login = anonymous.post("/api/auth/login", json={"username": "alice", "password": NEW_PASSWORD})
+    notices = login.json()["recent_password_resets"]
+    assert [n["issued_by"] for n in notices] == ["ada"] and notices[0]["completed_at"]
+    assert anonymous.get("/api/me").json()["recent_password_resets"] == notices
+    assert anonymous.get("/api/session").json()["user"]["recent_password_resets"] == notices
+
+
+def test_old_resets_drop_out_of_the_notice(api):
+    token = _admin(api).post("/api/tenant/users/alice/reset-link").json()["token"]
+    assert _complete(_anonymous(api), token).status_code == 204
+    with connect() as conn:
+        conn.execute("UPDATE one_time_links SET used_at = now() - interval '91 days'")
+    assert api.login("alice", NEW_PASSWORD).get("/api/me").json()["recent_password_resets"] == []

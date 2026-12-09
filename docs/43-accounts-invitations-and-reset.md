@@ -11,14 +11,17 @@ lifecycle a firm can run itself, with no public sign-up and no email sender:
 
 1. **An admin invites a colleague.** `POST /api/tenant/invitations` creates the account in
    the admin's firm, with a role and no password, and returns a link once.
-2. **An admin issues a reset link** for a member of their own firm:
+2. **An admin issues a reset link** for a lawyer or reviewer in their own firm (an
+   admin, themselves included, is reset by the operator with
+   `uv run python -m scripts.manage_tenants reset-link <username>`):
    `POST /api/tenant/users/{username}/reset-link`. Issuing it ends the member's sessions
    and their old password at once; they get back in only through the link.
 3. **The admin hands the link over themselves**, by whatever channel the firm trusts. The
    system sends nothing.
 4. **The colleague opens the link and sets a password.** The client calls
    `POST /api/auth/one-time-link` to show whose link it is, then
-   `POST /api/auth/one-time-link/complete` with the new password. They then log in as usual.
+   `POST /api/auth/one-time-link/complete` with the new password. They then log in as usual,
+   and the client shows who issued each reset of their password in the last 90 days.
 
 ## The threat model and what answers each threat
 
@@ -34,6 +37,7 @@ lifecycle a firm can run itself, with no public sign-up and no email sender:
 | Login tells existing accounts apart | A password over 72 bytes, or a NUL in the username, is refused before the lookup at the cost of one bcrypt check, so the status and the time are the same for every name. |
 | Someone who still has the old password, or an old session, keeps access | Issuing a reset link clears the password and sets `users.password_changed_at` at once, so a lost laptop or a departing colleague is cut off before anyone uses the link; completing a link sets it again. A session cookie signed before that moment is refused on its next request, on every route. Both times come from the application's clock, so a database clock that drifts cannot let a session survive or refuse a fresh one. |
 | A weak password | 12 to 72 bytes (bcrypt reads only the first 72, so longer is refused, not silently truncated), at least 5 different characters, and not the username. There is no common-password list yet. |
+| A firm admin takes over a colleague's account | Whoever holds a reset link can take the account, so an admin could reset a colleague, use the link and read their private matters. Admins cannot reset admins (themselves included) through the API; the operator does. A reset cuts the colleague off at once, so they notice, and after they are let back in they see who issued each reset in the last 90 days. The link table records issuer, firm, issue time, use time and outcome. An admin can still take over a lawyer's or reviewer's account; that is now visible, not prevented. |
 | An invitation overwrites an account | Inviting an existing username is refused (409); reset is the only way to change a password. |
 
 Usernames are global, so an admin inviting a name already taken anywhere gets `409
@@ -61,18 +65,21 @@ finding with a probe. What changed:
 | Low: two clocks | Session time from the app, cut-off from the database | Both from the app |
 | Informational | NUL bytes gave a 500; `ONE_TIME_LINK_HOURS` unbounded | 422; bounded to 1 to 168 |
 
-## Open decisions
+## Decisions on the review's design questions
 
-Two findings are design questions, not defects, and wait on the developer:
+Two findings were design questions, not defects; the developer chose the recommended
+answer to each on 2026-12-08:
 
 1. **An admin can take over any account in their own firm, including another admin's.**
-   D5 has the admin hold the token, so an admin can reset a colleague, complete the link
-   themselves and read that colleague's private matters (and use their stored Claude key).
-   The only sign today is that the colleague's password stops working, plus the
-   `reset_link_created` and `one_time_link_completed` log events. Options: forbid admins
-   resetting admins (the operator does it with a script); show the user "your password
-   was reset through a link issued by ada on ..." at next login; write issue and
-   completion to a database audit table like the review events.
+   *Decided 2026-12-08:* the API refuses an admin as the target of a reset (403
+   `admin_reset_by_operator`), the caller included; the operator resets admins with
+   `scripts.manage_tenants reset-link`, whose links show as issued by `(operator)`; and
+   every user sees, after login, the resets of their password completed in the last 90
+   days and who issued each. The record is `one_time_links` itself (issuer, firm, issue
+   and use times, outcome, written in the same transactions), so no second audit table
+   was added. Tests: `test_an_admin_cannot_reset_another_admin_or_themselves`,
+   `test_the_operator_resets_an_admin`, `test_the_user_sees_who_reset_their_password`,
+   `test_old_resets_drop_out_of_the_notice`.
 2. **An admin cannot cut off an account at once.** *Decided 2026-12-08: issuing a reset
    link ends the user's sessions and clears their password in the same transaction.* An
    unused link therefore leaves the account locked until a new link is used, which is the
@@ -117,5 +124,6 @@ second membership in the admin's firm; a link dies when its user changes firm; a
 reviewer or lawyer cannot invite; an old session is refused after a reset; an overlong
 login password answers the same for every name; concurrent issues leave one open link;
 each closed link records its outcome; password bounds and variety; NUL bytes; the
-application clock; the link-lifetime bounds. Each guard's test was shown to fail with
-the guard removed.
+application clock; the link-lifetime bounds; issuing a reset cuts access off at once; an
+admin cannot reset an admin; the operator's command resets one; the user sees who reset
+their password, for 90 days. Each guard's test was shown to fail with the guard removed.

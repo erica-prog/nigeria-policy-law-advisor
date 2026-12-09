@@ -314,6 +314,7 @@ def test_shared_server_key_is_off_by_default(api_byok):
         "key_source": None,
         "tenant_id": "default",
         "role": "lawyer",
+        "recent_password_resets": [],
     }
     assert alice.get(KEY_URL).json()["source"] is None
 

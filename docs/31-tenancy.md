@@ -37,7 +37,7 @@ every firm's rows, and nothing in the database would have noticed. Now:
 | A web request | `TenantMiddleware` reads the signed session cookie, whose tenant claim login wrote, and sets the context for the whole request. `current_user` then checks the claim against `tenant_users`: a user moved or removed is logged out at their next request. |
 | A chat job thread | `ChatJobTable.submit` copies the request's context into the worker thread. |
 | A document job | The job row carries `tenant_id`; `JobTable.run` sets it before ingesting. The standalone worker claims from every firm's queue under the `*` view, which only `policy_advisor.worker` uses; the API process never sets it. |
-| Scripts | `build_index` runs as `shared`; `add_user` places the account in a tenant (default `default`); `manage_tenants` creates tenants and adds or re-roles members (it does not move one: a second membership leaves the first, which login uses, in place). |
+| Scripts | `build_index` runs as `shared`; `add_user` places the account in a tenant (default `default`); `manage_tenants` creates tenants and adds or re-roles members (it does not move one: a second membership leaves the first, which login uses, in place), and `reset-link` resets any account, admins included (docs/43). |
 | Tests | An autouse fixture runs every test as `default`; `fresh_db` truncates as the owner and recreates the two tenants. |
 
 Why a middleware and not the dependency: synchronous dependencies and handlers run

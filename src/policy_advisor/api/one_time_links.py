@@ -51,6 +51,14 @@ class WeakPassword(ValueError):
     pass
 
 
+class AdminTarget(PermissionError):
+    """An admin's password is reset by the operator, never by another admin."""
+
+
+OPERATOR = "(operator)"  # created_by for links made on the server; no username has brackets
+RECENT_RESET_DAYS = 90
+
+
 @dataclass(frozen=True)
 class IssuedLink:
     username: str
@@ -153,9 +161,16 @@ def _cut_off(conn, username: str) -> None:  # type: ignore[no-untyped-def]
     )
 
 
-def reset_link(username: str, tenant_id: str, created_by: str) -> IssuedLink:
+def reset_link(
+    username: str, tenant_id: str, created_by: str, *, allow_admin: bool = False
+) -> IssuedLink:
     """A reset link for a user whose own firm is `tenant_id`. Issuing it ends
     the user's sessions and their old password at once (`_cut_off`).
+
+    An admin is `AdminTarget` unless `allow_admin` (the operator's command,
+    `scripts.manage_tenants reset-link`): whoever holds a reset link can take
+    the account, and one admin must not be able to take another's, or their
+    own, through the API (docs/43, decision 1).
 
     A second membership elsewhere does not count: login uses the first, so a
     link issued on the strength of a later one would hand another firm's
@@ -168,11 +183,14 @@ def reset_link(username: str, tenant_id: str, created_by: str) -> IssuedLink:
         if not _lock_user(conn, username):
             raise UserNotInTenant(username)
         home = conn.execute(
-            "SELECT tenant_id FROM tenant_users WHERE username = %s ORDER BY created_at LIMIT 1",
+            "SELECT tenant_id, role FROM tenant_users WHERE username = %s "
+            "ORDER BY created_at LIMIT 1",
             (username,),
         ).fetchone()
         if home is None or home["tenant_id"] != tenant_id:
             raise UserNotInTenant(username)
+        if home["role"] == "admin" and not allow_admin:
+            raise AdminTarget(username)
         _cut_off(conn, username)
         return _issue(conn, username, tenant_id, "reset", created_by)
 
@@ -226,3 +244,26 @@ def complete(token: str, password: str) -> LinkInfo:
             (new_hash, changed_at, info.username),
         )
     return info
+
+
+@dataclass(frozen=True)
+class ResetNotice:
+    issued_by: str
+    completed_at: datetime
+
+
+def recent_resets(username: str, limit: int = 5) -> list[ResetNotice]:
+    """Resets of this user's password completed in the last 90 days, newest
+    first, with who issued each link. Shown to the user after login, so an
+    admin who resets an account and uses it cannot do so unseen (docs/43,
+    decision 1). The link table is the record: issuer, firm, issue time, use
+    time and outcome, written in the transactions that issue and use it."""
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT created_by, used_at FROM one_time_links "
+            "WHERE username = %s AND purpose = 'reset' AND outcome = 'completed' "
+            "AND used_at > now() - make_interval(days => %s) "
+            "ORDER BY used_at DESC LIMIT %s",
+            (username, RECENT_RESET_DAYS, limit),
+        ).fetchall()
+    return [ResetNotice(issued_by=r["created_by"], completed_at=r["used_at"]) for r in rows]

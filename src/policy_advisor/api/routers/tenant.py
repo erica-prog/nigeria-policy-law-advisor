@@ -134,12 +134,19 @@ def reset_member_password(
     username: str, user: Annotated[UserRecord, Depends(require_role("admin"))]
 ) -> OneTimeLinkOut:
     """A reset link for a member of the admin's own firm; any other username
-    is 404, so firms cannot learn each other's usernames."""
+    is 404, so firms cannot learn each other's usernames. Another admin, or
+    the caller, is 403: the operator resets admins (docs/43)."""
     assert user.tenant_id is not None
     try:
         issued = links.reset_link(username, user.tenant_id, created_by=user.username)
     except links.UserNotInTenant:
         raise ApiError(404, "user_not_found", "No such user in your firm.") from None
+    except links.AdminTarget:
+        raise ApiError(
+            403,
+            "admin_reset_by_operator",
+            "An admin's password is reset by the system operator, not by another admin.",
+        ) from None
     log_event(
         _logger,
         "reset_link_created",

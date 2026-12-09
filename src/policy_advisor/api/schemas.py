@@ -56,6 +56,14 @@ KeySource = Literal["user", "shared"]
 TenantRole = Literal["admin", "lawyer", "reviewer"]
 
 
+class PasswordResetNotice(BaseModel):
+    """A completed reset of this user's password (docs/43). `issued_by` is the
+    admin's username, or "(operator)" for a link made on the server."""
+
+    issued_by: str
+    completed_at: str
+
+
 class UserOut(BaseModel):
     username: str
     display_name: str
@@ -65,6 +73,9 @@ class UserOut(BaseModel):
     # Tenancy (docs/31): the firm this user works in and what they may do.
     tenant_id: str | None = None
     role: TenantRole | None = None
+    # Revision 4 (docs/43): resets of this password in the last 90 days, newest
+    # first. The client shows them so a reset the user did not ask for is seen.
+    recent_password_resets: list[PasswordResetNotice] = []
 
 
 class ShareRequest(BaseModel):

@@ -12,6 +12,7 @@ from policy_advisor.api.schemas import (
     UsageRow,
     HealthOut,
     LoginRequest,
+    PasswordResetNotice,
     SessionOut,
     UserOut,
 )
@@ -44,6 +45,12 @@ def user_out(
         key_source=source,
         tenant_id=tenant_id,
         role=role,
+        recent_password_resets=[
+            PasswordResetNotice(
+                issued_by=notice.issued_by, completed_at=notice.completed_at.isoformat()
+            )
+            for notice in links.recent_resets(username)
+        ],
     )
 
 
